@@ -7,7 +7,7 @@ use time::{Date, Month};
 
 use crate::{
     entities::{MachineId, MachineSales, MachineSalesEntry, Product}, outbound::official::{
-        ModuleError, RequestBuilderExt, ScraperError, TOKEN_COOKIE_PREFIX, UnicumApi, scraper::{GetText, to_digit_next}, upstream::SALES_ROUTE, util::ResponseExt,
+        ModuleError, RequestBuilderExt, ScraperError, UnicumApi, scraper::{GetText, to_digit_next}, upstream::SALES_ROUTE, util::ResponseExt,
     },
 };
 
@@ -68,7 +68,7 @@ impl UnicumApi {
 
             let resp_html = resp.text().await?;
             let resp_json =
-                parse_sales_report(&resp_html, month, year).map_err(ScraperError::from)?;
+                parse_sales_report(&resp_html, month, year)?;
 
             resp_json.into_iter().for_each(|e| results.push(e));
         }
@@ -118,11 +118,7 @@ fn parse_sales_report(
         .map(|el| parse_date_value(el.text_string(), month, year))
         .filter(|res| {
             // Remove all dates which are invalid - the HTML has days 1-31 regardless of month.
-            if let Err(ScraperError::InvalidDate { value: _, cause: _ }) = res {
-                false
-            } else {
-                true
-            }
+            !matches!(res, Err(ScraperError::InvalidDate { value: _, cause: _ }))
         })
         .collect::<Result<_, _>>()?;
     let products_col: Vec<Product> = table
@@ -262,7 +258,7 @@ fn parse_sales_value(
             })?;
 
     let sale = MachineSalesEntry {
-        date: date.clone().into(),
+        date: (*date).into(),
         product: product.clone(),
         price: total_price / count as f32,
     };

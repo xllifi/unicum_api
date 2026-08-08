@@ -11,7 +11,7 @@ use log::debug;
 use scraper::{Html, Selector};
 
 use crate::entities::{MachineId, MachineState};
-use crate::outbound::official::cache::{Cache, StateMapping};
+use crate::outbound::official::cache::StateMapping;
 use crate::outbound::official::scraper::{GetText, coordinate_to_row_and_col, parse_required_attr};
 use crate::outbound::official::upstream::SET_STATE_ROUTE;
 use crate::outbound::official::{ModuleError, RequestBuilderExt, ScraperError, UnicumApi};
@@ -104,7 +104,7 @@ impl UnicumApi {
             .http_client
             .post(url)
             .form(&req)
-            .add_token_cookie(self.get_token().await?.into())
+            .add_token_cookie(self.get_token().await?)
             .send_checked()
             .await?;
         response.text().await?;

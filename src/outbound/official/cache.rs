@@ -1,6 +1,5 @@
 use std::{collections::HashMap, time::Duration};
 
-use log::debug;
 use time::OffsetDateTime;
 
 use crate::entities::{Machine, MachineId, MachineState};

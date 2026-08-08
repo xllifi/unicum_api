@@ -26,7 +26,7 @@ impl UnicumApi {
             .http_client
             .post(COLL_LIST_ROUTE)
             .json(&req)
-            .add_token_cookie(self.get_token().await?.into())
+            .add_token_cookie(self.get_token().await?)
             .send_checked()
             .await?;
 

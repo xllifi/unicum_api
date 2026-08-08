@@ -17,17 +17,6 @@ pub fn parse_required_attr<'a>(
         })
 }
 
-pub fn parse_u8_attr<'a>(
-    element: scraper::ElementRef<'a>,
-    attribute: &str,
-) -> Result<u8, ScraperError> {
-    parse_required_attr(element, attribute)?
-        .parse::<u8>()
-        .map_err(|error| ScraperError::InvalidValue {
-            field: attribute.to_owned(),
-            value: error.to_string(),
-        })
-}
 pub fn to_digit_next(chars: &mut Chars, radix: u32) -> Result<u32, ScraperError> {
     let next = chars.next();
     trace!("Trying to convert {next:?}");
@@ -117,93 +106,6 @@ mod tests {
                     assert_eq!("value", attribute);
                 }
                 error => panic!("expected MissingAttribute, got {error:?}"),
-            }
-        }
-    }
-
-    mod parse_u8_attr {
-        use scraper::{Html, Selector};
-
-        use crate::outbound::official::{ScraperError, scraper::parse_u8_attr};
-
-        fn input_element(document: &Html) -> scraper::ElementRef<'_> {
-            let selector = Selector::parse("input").expect("selector should be valid");
-            document
-                .select(&selector)
-                .next()
-                .expect("input should exist")
-        }
-
-        #[test]
-        fn path_ok_attribute_is_u8() {
-            // Given
-            let document = Html::parse_fragment(r#"<input value="255">"#);
-            let element = input_element(&document);
-
-            // When
-            let result = parse_u8_attr(element, "value");
-
-            // Then
-            assert!(result.is_ok());
-            assert_eq!(255, result.expect("attribute should parse as u8"));
-        }
-
-        #[test]
-        fn path_err_attribute_missing() {
-            // Given
-            let document = Html::parse_fragment("<input>");
-            let element = input_element(&document);
-
-            // When
-            let result = parse_u8_attr(element, "value");
-
-            // Then
-            assert!(result.is_err());
-            match result.expect_err("missing attribute should fail") {
-                ScraperError::MissingAttribute { attribute } => {
-                    assert_eq!("value", attribute);
-                }
-                error => panic!("expected MissingAttribute, got {error:?}"),
-            }
-        }
-
-        #[test]
-        fn path_err_attribute_is_not_a_number() {
-            // Given
-            let document = Html::parse_fragment(r#"<input value="many">"#);
-            let element = input_element(&document);
-
-            // When
-            let result = parse_u8_attr(element, "value");
-
-            // Then
-            assert!(result.is_err());
-            match result.expect_err("non-numeric attribute should fail") {
-                ScraperError::InvalidValue { field, value } => {
-                    assert_eq!("value", field);
-                    assert_eq!("invalid digit found in string", value);
-                }
-                error => panic!("expected InvalidValue, got {error:?}"),
-            }
-        }
-
-        #[test]
-        fn path_err_attribute_exceeds_u8() {
-            // Given
-            let document = Html::parse_fragment(r#"<input value="256">"#);
-            let element = input_element(&document);
-
-            // When
-            let result = parse_u8_attr(element, "value");
-
-            // Then
-            assert!(result.is_err());
-            match result.expect_err("out-of-range attribute should fail") {
-                ScraperError::InvalidValue { field, value } => {
-                    assert_eq!("value", field);
-                    assert_eq!("number too large to fit in target type", value);
-                }
-                error => panic!("expected InvalidValue, got {error:?}"),
             }
         }
     }

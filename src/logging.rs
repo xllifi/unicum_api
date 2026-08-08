@@ -21,7 +21,7 @@ pub fn setup() -> Dispatch {
             out.finish(format_args!(
                 "{} | {} | {} > {}",
                 timestamp.bright_black(),
-                format!("{:^5}", colors.color(record.level())),
+                format_args!("{:^5}", colors.color(record.level())),
                 record.target().cyan(),
                 message
             ));

@@ -50,7 +50,7 @@ impl UnicumApi {
 
     pub(super) async fn get_token(&mut self) -> Result<String, ModuleError> {
         match self.cache.token.get() {
-            Some(token) => return Ok(token.to_string()),
+            Some(token) => Ok(token.to_string()),
             None => loop {
                 match self.try_login().await {
                     Err(ModuleError::RetryLogin) => {
