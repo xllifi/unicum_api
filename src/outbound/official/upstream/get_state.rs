@@ -23,28 +23,28 @@ struct CurstateResponse {
 impl UnicumApi {
     pub(in crate::outbound::official) async fn get_state_upstream(
         &mut self,
-        machine_id: MachineId,
+        machine_id: MachineId, use_cache: bool,
     ) -> Result<MachineState, ModuleError> {
+        if use_cache && let Some(state_cache) = self.cache.get_state_cache(machine_id) {
+            return Ok(state_cache.clone());
+        }
+
         let req = CurstateRequest {
             machineguid: machine_id.to_string(),
         };
 
         #[rustfmt::skip]
-        let res = self.http_client
+        let resp = self.http_client
             .post(CURSTATE_ROUTE)
             .json(&req)
-            .add_token_cookie(self.token().await?.into())
+            .add_token_cookie(self.get_token().await?)
             .send_checked().await?;
 
-        let res_str = res.text().await?;
+        let resp_text = resp.text().await?;
+        let resp_json: CurstateResponse = serde_json::from_str(&resp_text)?;
 
-        let res: CurstateResponse = serde_json::from_str(&res_str)?;
-
-        // Update token
-        self.update_token(res.user.token);
-
-        let mut state_entries = Vec::new();
-        for product in res.products {
+        let mut machine_state: MachineState = Vec::new();
+        for product in resp_json.products {
             let UpstreamProduct::Snack(product) = product else {
                 continue;
             };
@@ -54,18 +54,22 @@ impl UnicumApi {
             let col = to_digit_next(&mut chars, 16)? as u8;
             let price = product.common.price as f32 / 10.0_f32.powi(product.common.decimal as i32);
 
-            state_entries.push(MachineStateEntry {
-                id: Product::new(row, col, product.common.name),
+            machine_state.push(MachineStateEntry {
+                product: Product::new(row, col, product.common.name),
                 price,
                 max: product.common.max,
                 cur: product.common.level.unwrap_or(0),
             });
         }
 
-        state_entries.sort_by(|a, b| {
-            a.id.row.cmp(&b.id.row).then(a.id.col.cmp(&b.id.col))
+        machine_state.sort_by(|a, b| {
+            a.product.row.cmp(&b.product.row).then(a.product.col.cmp(&b.product.col))
         });
 
-        Ok(state_entries)
+        // Update caches
+        self.set_token(resp_json.user.token);
+        self.cache.set_state_cache(machine_id, machine_state.clone());
+
+        Ok(machine_state)
     }
 }

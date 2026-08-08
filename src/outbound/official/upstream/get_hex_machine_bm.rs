@@ -18,7 +18,7 @@ impl UnicumApi {
         let req = GetMachineRequest {
             machineguid: machine_id.to_string(),
         };
-        let token = self.token().await?.into();
+        let token = self.get_token().await?.into();
         debug!("Sending request {req:?} to {GET_MACHINE_ROUTE} with token {token}");
         let res = self
             .http_client
@@ -34,7 +34,7 @@ impl UnicumApi {
 
         let res: GetMachineResponse = serde_json::from_str(&body)?;
 
-        self.update_token(res.user.token);
+        self.set_token(res.user.token);
 
         Ok(Self::convert_machine_bookmark_to_hex(res.bookmark)?)
     }

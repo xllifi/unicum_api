@@ -26,13 +26,13 @@ impl UnicumApi {
             .http_client
             .post(COLL_LIST_ROUTE)
             .json(&req)
-            .add_token_cookie(self.token().await?.into())
+            .add_token_cookie(self.get_token().await?.into())
             .send_checked()
             .await?;
 
         let json: CollListResponse = res.json().await?;
 
-        self.update_token(json.user.token);
+        self.set_token(json.user.token);
 
         trace!("Decoding machine bm from base64..");
         let bytes = base64::prelude::BASE64_STANDARD

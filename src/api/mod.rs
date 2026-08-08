@@ -17,7 +17,6 @@ pub mod error;
 pub mod machines;
 pub mod sales;
 pub mod state;
-pub mod stock;
 
 use error::ApiError;
 
@@ -39,11 +38,10 @@ impl AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/get_sales", post(sales::get))
-        .route("/get_stock", post(stock::get))
-        .route("/set_stock", post(stock::set))
         .layer(middleware::from_fn_with_state(state.clone(), require_auth))
         .route("/get_machines", get(machines::get).post(machines::get))
         .route("/get_state", post(state::get))
+        .route("/set_state", post(state::set))
         .layer(middleware::from_fn(request_logger))
         .with_state(state)
 }

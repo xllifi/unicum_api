@@ -36,6 +36,12 @@ pub(crate) enum ModuleError {
     #[error("Retry the login request")]
     RetryLogin,
 
+    #[error("Cache error: {what}")]
+    CacheError { what: String },
+
+    #[error("Cache error: {cause}")]
+    ExtractTokenFromCookieError { cause: String },
+
     #[error("Official API returned HTTP status {status}")]
     HttpStatus { status: StatusCode },
 
@@ -66,6 +72,12 @@ impl From<ModuleError> for ContractError {
             },
             ModuleError::Scraper(error) => Self::Parse {
                 cause: error.to_string(),
+            },
+            ModuleError::CacheError { what } => Self::Parse {
+                cause: format!("Cache error: {what}"),
+            },
+            ModuleError::ExtractTokenFromCookieError { cause } => Self::Parse {
+                cause: format!("Failed to extract cookie from headers: {cause}"),
             },
         }
     }

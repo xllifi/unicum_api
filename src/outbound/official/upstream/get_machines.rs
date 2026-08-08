@@ -10,32 +10,34 @@ use crate::{
 };
 
 impl UnicumApi {
-    pub(crate) async fn get_machines_upstream(&mut self) -> Result<Vec<Machine>, ModuleError> {
-        let token = self.token().await?.into();
-        debug!("Sending request to {GET_MACHINES_ROUTE} with token {token}");
-        let res = self
+    pub(crate) async fn get_machines_upstream(&mut self, use_cache: bool) -> Result<Vec<Machine>, ModuleError> {
+        if use_cache && let Some(machines_list_cache) = self.cache.machines_list_cache.get() {
+            return Ok(machines_list_cache.clone());
+        }
+
+        let resp = self
             .http_client
             .post(GET_MACHINES_ROUTE)
-            .add_token_cookie(token)
+            .add_token_cookie(self.get_token().await?)
             .send_checked()
             .await?;
 
-        let body = res.text().await?;
+        let resp_text = resp.text().await?;
+        let resp_json: GetMachinesResponse = serde_json::from_str(&resp_text)?;
 
-        debug!("{body}");
-
-        let res: GetMachinesResponse = serde_json::from_str(&body)?;
-
-        self.update_token(res.user.token);
-
-        Ok(res
+        let machines_list: Vec<Machine> = resp_json
             .machines
             .into_iter()
             .map(|x| Machine {
                 guid: x.guid,
                 comment: x.comment,
             })
-            .collect())
+            .collect();
+
+        self.set_token(resp_json.user.token);
+        self.cache.machines_list_cache.set(machines_list.clone());
+
+        Ok(machines_list)
     }
 }
 

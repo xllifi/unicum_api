@@ -7,7 +7,7 @@ use time::{Date, Month};
 
 use crate::{
     entities::{MachineId, MachineSales, MachineSalesEntry, Product}, outbound::official::{
-        ModuleError, RequestBuilderExt, ScraperError, UnicumApi, scraper::{GetText, to_digit_next}, upstream::SALES_ROUTE,
+        ModuleError, RequestBuilderExt, ScraperError, TOKEN_COOKIE_PREFIX, UnicumApi, scraper::{GetText, to_digit_next}, upstream::SALES_ROUTE, util::ResponseExt,
     },
 };
 
@@ -54,18 +54,23 @@ impl UnicumApi {
             let mut iter = since.clone().into_iter().chain(until);
             let req: [(&str, String); 6] = std::array::from_fn(|_| iter.next().unwrap());
 
-            let response = self
+            let resp = self
                 .http_client
                 .post(&url)
                 .form(&req)
-                .add_token_cookie(self.token().await?.to_owned())
+                .add_token_cookie(self.get_token().await?.to_owned())
                 .send_checked()
                 .await?;
-            let document = response.text().await?;
 
-            let result = parse_sales_report(&document, month, year).map_err(ScraperError::from)?;
+            // Save token
+            let token = resp.get_token_from_cookie()?;
+            self.set_token(token);
 
-            result.into_iter().for_each(|e| results.push(e));
+            let resp_html = resp.text().await?;
+            let resp_json =
+                parse_sales_report(&resp_html, month, year).map_err(ScraperError::from)?;
+
+            resp_json.into_iter().for_each(|e| results.push(e));
         }
 
         Ok(results)

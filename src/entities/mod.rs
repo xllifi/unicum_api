@@ -35,12 +35,10 @@ impl Product {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MachineStateEntry {
-    pub id: Product,
+    pub product: Product,
     pub price: f32,
 
-    /// How many items can be in this slot
     pub max: u8,
-    /// How many items are in this slot now
     pub cur: i8,
 }
 
@@ -48,7 +46,7 @@ pub struct MachineStateEntry {
 pub struct MachineSalesEntry {
     pub date: Date,
     pub product: Product,
-    /// Slot's price at the time of sale
+    /// Product's price at the time of sale
     pub price: f32,
 }
 
@@ -57,23 +55,6 @@ pub struct Date {
     pub day: u8,
     pub month: u8,
     pub year: i32,
-}
-
-pub type MachineStock = Vec<StockEntry>;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StockEntry {
-    pub name: String,
-    pub row: u8,
-    pub col: u8,
-    pub mapped_to: String,
-    pub cur: u8,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum SetStockForWhichEncashment {
-    Latest,
-    Future,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
