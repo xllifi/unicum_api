@@ -1,13 +1,16 @@
-// TODO: add tests for this
-
 use std::num::ParseIntError;
 
+use log::debug;
 use scraper::{ElementRef, Html, Selector};
-use time::{Date, Month};
+use time::Month;
 
 use crate::{
-    entities::{MachineId, MachineSales, MachineSalesEntry, Product}, outbound::official::{
-        ModuleError, RequestBuilderExt, ScraperError, UnicumApi, scraper::{GetText, to_digit_next}, upstream::SALES_ROUTE, util::ResponseExt,
+    entities::{Date, MachineId, MachineSales, MachineSalesEntry, Product},
+    outbound::official::{
+        ModuleError, RequestBuilderExt, ScraperError, UnicumApi,
+        scraper::{GetText, to_digit_next},
+        upstream::SALES_ROUTE,
+        util::ResponseExt,
     },
 };
 
@@ -24,25 +27,37 @@ const NON_HEADER_CELL_SELECTOR: &str =
     ":is(td, th):not(:first-child, :last-child, :nth-last-child(2))";
 
 impl UnicumApi {
-    /// Returns sales from `since` (inclusive) until `until` (exclusive).
+    /// Returns sales from `since` through `until`.
     pub(in crate::outbound::official) async fn get_sales_upstream(
         &mut self,
         machine_id: MachineId,
         since: Date,
         until: Date,
     ) -> Result<MachineSales, ModuleError> {
+        validate_date(since)?;
+        validate_date(until)?;
+
         if until < since {
             return Ok(Vec::new());
         }
+        debug!("Fetching sales data since {since:?} until {until:?}");
 
         let months_to_query = get_months_between(since, until);
+        debug!(
+            "Querying months: [{}]",
+            months_to_query
+                .iter()
+                .map(|(m, y)| { m.to_string() + &y.to_string() })
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
 
         let bookmark = self.get_hex_machine_bookmark(machine_id).await?;
         let url = SALES_ROUTE(bookmark);
         let since = [
             ("day", "1".into()),
-            ("month", (since.month() as u8).to_string()),
-            ("year", since.year().to_string()),
+            ("month", (since.month as u8).to_string()),
+            ("year", since.year.to_string()),
         ];
         let mut results = Vec::new();
         for (month, year) in months_to_query {
@@ -67,11 +82,12 @@ impl UnicumApi {
             self.set_token(token);
 
             let resp_html = resp.text().await?;
-            let resp_json =
-                parse_sales_report(&resp_html, month, year)?;
+            let resp_json = parse_sales_report(&resp_html, month, year)?;
 
             resp_json.into_iter().for_each(|e| results.push(e));
         }
+
+        results.sort_by_key(|e| e.date);
 
         Ok(results)
     }
@@ -83,17 +99,20 @@ fn get_months_between(since: Date, until: Date) -> Vec<(Month, i32)> {
         return Vec::new();
     }
 
-    let mut current_year = since.year();
-    let mut current_month = since.month();
+    let mut current_year = since.year;
+    let mut current_month = since.month;
 
-    let end_year = until.year();
-    let end_month = until.month();
+    let end_year = until.year;
+    let end_month = until.month;
 
     let mut results = Vec::new();
 
     // Loop until the current year/month surpasses the end year/month
     while (current_year < end_year) || (current_year == end_year && current_month <= end_month) {
         results.push((current_month, current_year));
+        if (current_year, current_month) == (end_year, end_month) {
+            break;
+        }
 
         // If we are at December, increment the year before moving to January
         if current_month == Month::December {
@@ -171,6 +190,17 @@ fn parse_sales_report(
     Ok(sales)
 }
 
+fn validate_date(date: Date) -> Result<(), ScraperError> {
+    let max_day = date.month.length(date.year);
+    if date.day == 0 || date.day > max_day {
+        return Err(ScraperError::InvalidDate {
+            value: format!("{}/{}/{}", date.day, date.month, date.year),
+            cause: format!("day must be in 1..={max_day}"),
+        });
+    }
+    Ok(())
+}
+
 fn parse_date_value(value: String, month: Month, year: i32) -> Result<Date, ScraperError> {
     let day = value
         .as_str()
@@ -178,10 +208,9 @@ fn parse_date_value(value: String, month: Month, year: i32) -> Result<Date, Scra
         .map_err(|e: ParseIntError| ScraperError::ParseError {
             cause: format!("for string {value}: {e}"),
         })?;
-    Date::from_calendar_date(year, month, day).map_err(|e| ScraperError::InvalidDate {
-        value: format!("{day}/{month}/{year}"),
-        cause: e.to_string(),
-    })
+    let date = Date { day, month, year };
+    validate_date(date)?;
+    Ok(date)
 }
 
 fn parse_product_value(value: String) -> Result<Product, ScraperError> {
@@ -258,7 +287,7 @@ fn parse_sales_value(
             })?;
 
     let sale = MachineSalesEntry {
-        date: (*date).into(),
+        date: *date,
         product: product.clone(),
         price: total_price / count as f32,
     };
@@ -298,5 +327,115 @@ impl<'a> SelectFirst<'a> for ElementRef<'_> {
             .ok_or_else(|| ScraperError::MissingElement {
                 element: element.to_owned(),
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    mod parse_date_value {
+        use super::*;
+
+        #[test]
+        fn path_ok_leap_day() {
+            // Given
+            let expected = Date {
+                day: 29,
+                month: Month::February,
+                year: 2000,
+            };
+            // When
+            let actual = super::super::parse_date_value("29".into(), Month::February, 2000);
+            // Then
+            assert_eq!(expected, actual.expect("leap day should parse"));
+        }
+
+        #[test]
+        fn path_err_invalid_days() {
+            // Given
+            for (day, month, year) in [
+                (0, Month::January, 2026),
+                (29, Month::February, 1900),
+                (31, Month::April, 2026),
+            ] {
+                // When
+                let result = super::super::parse_date_value(day.to_string(), month, year);
+                // Then
+                assert!(matches!(result, Err(ScraperError::InvalidDate { .. })));
+            }
+        }
+    }
+
+    mod get_months_between {
+        use super::*;
+
+        #[test]
+        fn path_ok_year_boundary_and_reversed_range() {
+            // Given
+            let since = Date {
+                day: 31,
+                month: Month::December,
+                year: 2025,
+            };
+            let until = Date {
+                day: 1,
+                month: Month::January,
+                year: 2026,
+            };
+            // When
+            let months = super::super::get_months_between(since, until);
+            let reversed = super::super::get_months_between(until, since);
+            // Then
+            assert_eq!(
+                vec![(Month::December, 2025), (Month::January, 2026)],
+                months
+            );
+            assert!(reversed.is_empty());
+        }
+
+        #[test]
+        fn anxiety_last_representable_year() {
+            // Given
+            let date = Date {
+                day: 31,
+                month: Month::December,
+                year: i32::MAX,
+            };
+            // When
+            let months = super::super::get_months_between(date, date);
+            // Then
+            assert_eq!(vec![(Month::December, i32::MAX)], months);
+        }
+    }
+
+    mod parse_sales_report {
+        use super::*;
+
+        #[test]
+        fn path_ok_february_skips_extra_columns() {
+            // Given
+            let headers = (1..=31)
+                .map(|day| format!("<th>{day}</th>"))
+                .collect::<String>();
+            let cells = (1..=31).map(|_| "<td>2/10</td>").collect::<String>();
+            let html = format!(
+                "<table><tr><th>Product</th>{headers}<th>Total</th><th>Sum</th></tr><tr><td>(11) Coffee</td>{cells}<td></td><td></td></tr><tr></tr><tr></tr></table>"
+            );
+            // When
+            let sales = super::super::parse_sales_report(&html, Month::February, 2024)
+                .expect("report should parse");
+            // Then
+            assert_eq!(58, sales.len());
+            assert_eq!(
+                Date {
+                    day: 29,
+                    month: Month::February,
+                    year: 2024
+                },
+                sales.last().unwrap().date
+            );
+            assert!(sales.iter().all(|sale| sale.price == 5.0));
+        }
     }
 }

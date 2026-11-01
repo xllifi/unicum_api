@@ -1,10 +1,10 @@
+use axum::http::StatusCode;
 use axum::{Json, extract::State};
-use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    api::{ApiError, AppState}, contracts::Contracts, entities::{MachineId, MachineState},
-};
+use crate::{ApiError, AppState};
+use unicum_client::contracts::Contracts;
+use unicum_client::entities::{MachineId, MachineState};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct GetStateRequest {

@@ -5,7 +5,7 @@ use inquire::{Confirm, MultiSelect, Text};
 use log::{error, info, warn};
 use sqlx::PgPool;
 
-use crate::entities::Permissions;
+use crate::model::{Permissions, User};
 
 fn hash_password(password: &str, salt: &str) -> Result<String, String> {
     let salt = SaltString::from_b64(salt).map_err(|error| error.to_string())?;
@@ -16,11 +16,8 @@ fn hash_password(password: &str, salt: &str) -> Result<String, String> {
         .map_err(|error| error.to_string())
 }
 
-async fn find_user(
-    pool: &PgPool,
-    username: &str,
-) -> Result<Option<crate::entities::User>, sqlx::Error> {
-    sqlx::query_as::<_, crate::entities::User>(
+async fn find_user(pool: &PgPool, username: &str) -> Result<Option<User>, sqlx::Error> {
+    sqlx::query_as::<_, User>(
         "SELECT username, password_hash, permissions
          FROM users
          WHERE username = $1",

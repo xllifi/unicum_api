@@ -42,10 +42,10 @@ impl UnicumApi {
     pub(crate) fn convert_machine_bookmark_to_hex(bookmark: String) -> Result<String, ModuleError> {
         trace!("Decoding machine bookmark from base64..");
         let bytes = base64::prelude::BASE64_STANDARD
-        .decode(bookmark)
-        .map_err(|error| ScraperError::ParseError {
-            cause: format!("Invalid bookmark: {error}"),
-        })?;
+            .decode(bookmark)
+            .map_err(|error| ScraperError::ParseError {
+                cause: format!("Invalid bookmark: {error}"),
+            })?;
         let bookmark = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
         debug!("Machine bookmark: {bookmark}");
         Ok(bookmark)

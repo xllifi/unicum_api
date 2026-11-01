@@ -7,12 +7,13 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY Cargo.toml Cargo.lock ./
-COPY src ./src
+COPY api_cli ./api_cli
+COPY unicum_client ./unicum_client
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/app/target \
-    cargo build --locked --release \
+    cargo build --locked --release -p api_cli \
     && cp target/release/unicum_api /usr/local/bin/unicum_api
 
 FROM debian:bookworm-slim AS runtime

@@ -1,22 +1,31 @@
-use std::{net::Ipv4Addr, process::exit};
+use std::{net::Ipv4Addr, process::exit, sync::Arc};
+
+use crate::auth::{request_logger, require_auth};
+use axum::{
+    Router, middleware,
+    routing::{get, post},
+};
+use sqlx::PgPool;
+use tokio::sync::Mutex;
 
 use clap::{Parser, Subcommand};
 use log::{error, info};
 
-use crate::{
-    api::AppState,
-    outbound::official::UnicumApi,
-    users::{useradd, userdel},
-};
+use crate::users::{useradd, userdel};
+use unicum_client::outbound::official::UnicumApi;
 
-mod api;
+mod auth;
 mod config;
-mod contracts;
 mod database;
-mod entities;
+mod error;
 mod logging;
-mod outbound;
+mod machines;
+mod model;
+mod sales;
+mod state;
 mod users;
+
+use error::ApiError;
 
 /// A convenient wrapper for Unicum's API
 #[derive(Parser)]
@@ -91,7 +100,7 @@ async fn main() {
                 exit(2);
             });
             let unicum = UnicumApi::new(username, password);
-            api::serve(port, ip, AppState::new(pool, unicum)).await;
+            serve(port, ip, AppState::new(pool, unicum)).await;
         }
         Commands::Useradd { username } => {
             let salt = config::password_salt().unwrap_or_else(|error| {
@@ -102,4 +111,47 @@ async fn main() {
         }
         Commands::Userdel { username } => userdel(username, pool).await,
     }
+}
+
+#[derive(Clone)]
+pub struct AppState {
+    pub database: PgPool,
+    pub unicum: Arc<Mutex<UnicumApi>>,
+}
+
+impl AppState {
+    pub fn new(database: PgPool, unicum: UnicumApi) -> Self {
+        Self {
+            database,
+            unicum: Arc::new(Mutex::new(unicum)),
+        }
+    }
+}
+
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/get_sales", post(sales::get))
+        .route("/set_state", post(state::set))
+        .layer(middleware::from_fn_with_state(state.clone(), require_auth))
+        .route("/get_machines", get(machines::get).post(machines::get))
+        .route("/get_state", post(state::get))
+        .layer(middleware::from_fn(request_logger))
+        .with_state(state)
+}
+
+pub async fn serve(port: u16, ip: Ipv4Addr, state: AppState) {
+    let address = format!("{ip}:{port}");
+    let listener = match tokio::net::TcpListener::bind(&address).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            error!("Failed to bind {address}: {error}");
+            return;
+        }
+    };
+
+    if let Err(error) = axum::serve(listener, router(state)).await {
+        error!("API server stopped: {error}");
+    }
+
+    info!("Listening on {address}");
 }

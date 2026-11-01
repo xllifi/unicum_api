@@ -45,24 +45,20 @@ pub struct UnicumApiCache {
     pub token: Cache<String>,
     pub machines_list_cache: Cache<Vec<Machine>>,
     pub state_caches: HashMap<MachineId, Cache<MachineState>>,
-    pub state_mappings_caches: HashMap<MachineId, Cache<StateMapping>>
+    pub state_mappings_caches: HashMap<MachineId, Cache<StateMapping>>,
 }
 impl UnicumApiCache {
     pub fn set_state_cache(&mut self, id: MachineId, state: MachineState) {
-        self.state_caches.insert(
-            id,
-            Cache::new(state, Duration::from_mins(5)),
-        );
+        self.state_caches
+            .insert(id, Cache::new(state, Duration::from_mins(5)));
     }
     pub fn get_state_cache(&self, id: MachineId) -> Option<&MachineState> {
         self.state_caches.get(&id).and_then(Cache::get)
     }
 
     pub fn set_state_mapping_cache(&mut self, id: MachineId, mapping: StateMapping) {
-        self.state_mappings_caches.insert(
-            id,
-            Cache::new(mapping, Duration::from_hours(12)),
-        );
+        self.state_mappings_caches
+            .insert(id, Cache::new(mapping, Duration::from_hours(12)));
     }
     pub fn get_state_mapping_cache(&self, id: MachineId) -> Option<&StateMapping> {
         self.state_mappings_caches.get(&id).and_then(Cache::get)

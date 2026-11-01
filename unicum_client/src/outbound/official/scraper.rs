@@ -3,7 +3,7 @@ use std::str::Chars;
 use log::trace;
 use scraper::ElementRef;
 
-use crate::{entities, outbound::official::ScraperError};
+use crate::outbound::official::ScraperError;
 
 pub fn parse_required_attr<'a>(
     element: scraper::ElementRef<'a>,
@@ -32,16 +32,6 @@ pub fn to_digit_next(chars: &mut Chars, radix: u32) -> Result<u32, ScraperError>
         })
 }
 
-impl From<time::Date> for entities::Date {
-    fn from(value: time::Date) -> Self {
-        Self {
-            day: value.day(),
-            month: value.month() as u8,
-            year: value.year(),
-        }
-    }
-}
-
 pub fn coordinate_to_row_and_col<S: AsRef<str>>(coordinate: S) -> Result<(u8, u8), ScraperError> {
     let mut chars = coordinate.as_ref().chars();
     let row: u8 = to_digit_next(&mut chars, 16)? as u8;
@@ -59,7 +49,6 @@ impl GetText for ElementRef<'_> {
         self.text().collect::<Vec<_>>().join(" ").trim().to_owned()
     }
 }
-
 
 #[cfg(test)]
 mod tests {

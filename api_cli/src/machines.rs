@@ -1,11 +1,8 @@
 use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    api::{ApiError, AppState},
-    contracts::Contracts,
-    entities::Machine,
-};
+use crate::{ApiError, AppState};
+use unicum_client::{contracts::Contracts, entities::Machine};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct GetMachinesRequest {

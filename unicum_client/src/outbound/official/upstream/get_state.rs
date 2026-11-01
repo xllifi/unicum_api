@@ -23,7 +23,8 @@ struct CurstateResponse {
 impl UnicumApi {
     pub(in crate::outbound::official) async fn get_state_upstream(
         &mut self,
-        machine_id: MachineId, use_cache: bool,
+        machine_id: MachineId,
+        use_cache: bool,
     ) -> Result<MachineState, ModuleError> {
         if use_cache && let Some(state_cache) = self.cache.get_state_cache(machine_id) {
             return Ok(state_cache.clone());
@@ -63,12 +64,16 @@ impl UnicumApi {
         }
 
         machine_state.sort_by(|a, b| {
-            a.product.row.cmp(&b.product.row).then(a.product.col.cmp(&b.product.col))
+            a.product
+                .row
+                .cmp(&b.product.row)
+                .then(a.product.col.cmp(&b.product.col))
         });
 
         // Update caches
         self.set_token(resp_json.user.token);
-        self.cache.set_state_cache(machine_id, machine_state.clone());
+        self.cache
+            .set_state_cache(machine_id, machine_state.clone());
 
         Ok(machine_state)
     }

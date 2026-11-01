@@ -8,14 +8,11 @@ mod util;
 use async_trait::async_trait;
 use error::ModuleError;
 pub(crate) use error::ScraperError;
-use time::OffsetDateTime;
 pub(crate) use types::UserInResponse;
 pub(super) use util::RequestBuilderExt;
 
 use crate::{
-    contracts::{ContractError, Contracts},
-    entities::{Machine, MachineId, MachineSales, MachineState},
-    outbound::official::cache::UnicumApiCache,
+    contracts::{ContractError, Contracts}, entities::{Date, Machine, MachineId, MachineSales, MachineState}, outbound::official::cache::UnicumApiCache,
 };
 use tokio::time::{Duration as TokioDuration, sleep};
 
@@ -97,20 +94,10 @@ impl Contracts for UnicumApi {
     async fn get_sales(
         &mut self,
         machine_id: MachineId,
-        since: i64,
-        until: i64,
+        since: Date,
+        until: Date,
     ) -> Result<MachineSales, ContractError> {
-        let since_date = OffsetDateTime::from_unix_timestamp(since)
-            .map_err(|error| ContractError::Parse {
-                cause: error.to_string(),
-            })?
-            .date();
-        let until_date = OffsetDateTime::from_unix_timestamp(until)
-            .map_err(|error| ContractError::Parse {
-                cause: error.to_string(),
-            })?
-            .date();
-        self.get_sales_upstream(machine_id, since_date, until_date)
+        self.get_sales_upstream(machine_id, since, until)
             .await
             .map_err(Into::into)
     }

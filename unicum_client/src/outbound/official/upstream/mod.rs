@@ -3,8 +3,8 @@ mod get_hex_machine_bm;
 mod get_machines;
 mod get_sales;
 mod get_state;
-mod set_state;
 mod login;
+mod set_state;
 
 // Official JSON
 pub static LOGIN_ROUTE: &str = "https://online.unicum.ru/wjson/iamrobot.json";

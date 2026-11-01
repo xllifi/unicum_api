@@ -1,4 +1,5 @@
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
+use axum::http::header;
 use axum::{
     extract::{FromRequestParts, Request, State},
     http::request::Parts,
@@ -7,12 +8,11 @@ use axum::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use log::{error, info, warn};
-use reqwest::header;
 use sqlx::PgPool;
 
 use crate::{
-    api::ApiError,
-    entities::{Permissions, User},
+    ApiError,
+    model::{Permissions, User},
 };
 
 const BASIC_PREFIX: &str = "Basic ";
@@ -89,7 +89,7 @@ where
 }
 
 pub async fn require_auth(
-    State(state): State<crate::api::AppState>,
+    State(state): State<crate::AppState>,
     mut request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
@@ -129,7 +129,7 @@ mod tests {
         };
         use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 
-        use crate::api::{ApiError, auth::decode_basic_credentials};
+        use crate::{ApiError, auth::decode_basic_credentials};
 
         fn request_with_authorization(value: &str) -> Request {
             Request::builder()
@@ -295,8 +295,9 @@ mod tests {
         };
 
         use crate::{
-            api::{ApiError, auth::RequirePermissions},
-            entities::{Permissions, User},
+            ApiError,
+            auth::RequirePermissions,
+            model::{Permissions, User},
         };
 
         fn request_parts(user: Option<User>) -> Parts {
@@ -402,7 +403,7 @@ mod tests {
     mod verify_password {
         use argon2::{Argon2, PasswordHasher, password_hash::SaltString};
 
-        use crate::api::auth::verify_password;
+        use crate::auth::verify_password;
 
         fn hash_password(password: &str) -> String {
             let salt = SaltString::from_b64("dGVzdHNhbHQ").expect("test salt should be valid");

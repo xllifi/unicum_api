@@ -9,7 +9,10 @@ use crate::{
 };
 
 impl UnicumApi {
-    pub(crate) async fn get_machines_upstream(&mut self, use_cache: bool) -> Result<Vec<Machine>, ModuleError> {
+    pub(crate) async fn get_machines_upstream(
+        &mut self,
+        use_cache: bool,
+    ) -> Result<Vec<Machine>, ModuleError> {
         if use_cache && let Some(machines_list_cache) = self.cache.machines_list_cache.get() {
             return Ok(machines_list_cache.clone());
         }

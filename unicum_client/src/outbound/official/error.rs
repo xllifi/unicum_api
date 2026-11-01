@@ -1,5 +1,5 @@
 use crate::contracts::ContractError;
-use axum::http::StatusCode;
+use reqwest::StatusCode;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ScraperError {
