@@ -2,7 +2,7 @@ use log::{error, info};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 
-use crate::outbound::official::{ModuleError, RequestBuilderExt, UnicumApi, upstream::LOGIN_ROUTE};
+use crate::outbound::{ModuleError, RequestBuilderExt, UnicumApi, upstream::LOGIN_ROUTE};
 
 #[derive(Debug, Serialize, Deserialize)]
 struct LoginRequest<'a> {
@@ -17,7 +17,7 @@ struct LoginResponse {
 }
 
 impl UnicumApi {
-    pub(in crate::outbound::official) async fn try_login(&self) -> Result<String, ModuleError> {
+    pub(in crate::outbound) async fn try_login(&self) -> Result<String, ModuleError> {
         let req = LoginRequest {
             username: &self.username,
             password: &self.password,

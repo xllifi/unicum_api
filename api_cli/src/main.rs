@@ -12,7 +12,7 @@ use clap::{Parser, Subcommand};
 use log::{error, info};
 
 use crate::users::{useradd, userdel};
-use unicum_client::outbound::official::UnicumApi;
+use unicum_client::outbound::UnicumApi;
 
 mod auth;
 mod config;

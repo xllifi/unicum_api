@@ -3,7 +3,7 @@ use std::str::Chars;
 use log::trace;
 use scraper::ElementRef;
 
-use crate::outbound::official::ScraperError;
+use crate::outbound::ScraperError;
 
 pub fn parse_required_attr<'a>(
     element: scraper::ElementRef<'a>,
@@ -55,7 +55,7 @@ mod tests {
     mod parse_required_attr {
         use scraper::{Html, Selector};
 
-        use crate::outbound::official::scraper::parse_required_attr;
+        use crate::outbound::scraper::parse_required_attr;
 
         #[test]
         fn path_ok_attribute_exists() {
@@ -91,7 +91,7 @@ mod tests {
             // Then
             assert!(result.is_err());
             match result.expect_err("missing attribute should fail") {
-                crate::outbound::official::ScraperError::MissingAttribute { attribute } => {
+                crate::outbound::ScraperError::MissingAttribute { attribute } => {
                     assert_eq!("value", attribute);
                 }
                 error => panic!("expected MissingAttribute, got {error:?}"),
@@ -100,7 +100,7 @@ mod tests {
     }
 
     mod to_digit_next {
-        use crate::outbound::official::{ScraperError, scraper::to_digit_next};
+        use crate::outbound::{ScraperError, scraper::to_digit_next};
 
         #[test]
         fn path_ok_decimal_character() {
@@ -169,7 +169,7 @@ mod tests {
     }
 
     mod sel_to_row_and_col {
-        use crate::outbound::official::{ScraperError, scraper::coordinate_to_row_and_col};
+        use crate::outbound::{ScraperError, scraper::coordinate_to_row_and_col};
 
         #[test]
         fn path_ok_hexadecimal_selection() {

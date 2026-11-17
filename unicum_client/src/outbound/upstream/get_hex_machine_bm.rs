@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     entities::MachineId,
-    outbound::official::{
-        ModuleError, RequestBuilderExt, ScraperError, UnicumApi, UserInResponse,
+    outbound::{
+        ModuleError, RequestBuilderExt, ScraperError, UnicumApi, User,
         upstream::GET_MACHINE_ROUTE,
     },
 };
@@ -62,5 +62,5 @@ struct GetMachineRequest {
 struct GetMachineResponse {
     #[serde(rename = "bm")]
     pub bookmark: String,
-    pub user: UserInResponse,
+    pub user: User,
 }

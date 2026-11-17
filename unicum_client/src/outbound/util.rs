@@ -1,6 +1,6 @@
 use reqwest::{RequestBuilder, Response};
 
-use crate::outbound::official::TOKEN_COOKIE_PREFIX;
+use crate::outbound::TOKEN_COOKIE_PREFIX;
 
 use super::ModuleError;
 

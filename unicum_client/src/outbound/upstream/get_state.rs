@@ -1,12 +1,12 @@
 use serde::{Deserialize, Serialize};
 
-use crate::outbound::official::upstream::CURSTATE_ROUTE;
-use crate::outbound::official::{
-    ModuleError, RequestBuilderExt, UnicumApi, UserInResponse, scraper::to_digit_next,
+use crate::outbound::model::product::UpstreamProduct;
+use crate::outbound::upstream::CURSTATE_ROUTE;
+use crate::outbound::{
+    ModuleError, RequestBuilderExt, UnicumApi, User, scraper::to_digit_next,
 };
 use crate::{
     entities::{MachineId, MachineState, MachineStateEntry, Product},
-    outbound::official::types::UpstreamProduct,
 };
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -16,12 +16,12 @@ struct CurstateRequest {
 
 #[derive(Debug, Serialize, Deserialize)]
 struct CurstateResponse {
-    pub user: UserInResponse,
+    pub user: User,
     pub products: Vec<UpstreamProduct>,
 }
 
 impl UnicumApi {
-    pub(in crate::outbound::official) async fn get_state_upstream(
+    pub(in crate::outbound) async fn get_state_upstream(
         &mut self,
         machine_id: MachineId,
         use_cache: bool,

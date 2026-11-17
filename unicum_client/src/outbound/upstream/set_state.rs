@@ -11,13 +11,13 @@ use log::debug;
 use scraper::{Html, Selector};
 
 use crate::entities::{MachineId, MachineState};
-use crate::outbound::official::cache::StateMapping;
-use crate::outbound::official::scraper::{GetText, coordinate_to_row_and_col, parse_required_attr};
-use crate::outbound::official::upstream::SET_STATE_ROUTE;
-use crate::outbound::official::{ModuleError, RequestBuilderExt, ScraperError, UnicumApi};
+use crate::outbound::cache::StateMapping;
+use crate::outbound::scraper::{GetText, coordinate_to_row_and_col, parse_required_attr};
+use crate::outbound::upstream::SET_STATE_ROUTE;
+use crate::outbound::{ModuleError, RequestBuilderExt, ScraperError, UnicumApi};
 
 impl UnicumApi {
-    pub(in crate::outbound::official) async fn set_state_upstream(
+    pub(in crate::outbound) async fn set_state_upstream(
         &mut self,
         machine_id: MachineId,
         state: MachineState,

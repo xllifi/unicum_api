@@ -5,8 +5,8 @@ use time::OffsetDateTime;
 
 use crate::{
     entities::MachineId,
-    outbound::official::{
-        ModuleError, RequestBuilderExt, ScraperError, UnicumApi, UserInResponse,
+    outbound::{
+        ModuleError, RequestBuilderExt, ScraperError, UnicumApi, User,
         upstream::COLL_LIST_ROUTE,
     },
 };
@@ -58,7 +58,7 @@ struct CollListRequest {
 
 #[derive(Debug, Serialize, Deserialize)]
 struct CollListResponse {
-    pub user: UserInResponse,
+    pub user: User,
     #[serde(rename = "bm")]
     pub bookmark: String,
     #[serde(rename = "collections")]

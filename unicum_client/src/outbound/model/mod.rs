@@ -1,10 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-mod product;
-
-pub(super) use product::UpstreamProduct;
+pub mod product;
 
 #[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct UserInResponse {
+pub(crate) struct User {
     pub token: String,
 }

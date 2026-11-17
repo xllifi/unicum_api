@@ -6,7 +6,7 @@ use time::Month;
 
 use crate::{
     entities::{Date, MachineId, MachineSales, MachineSalesEntry, Product},
-    outbound::official::{
+    outbound::{
         ModuleError, RequestBuilderExt, ScraperError, UnicumApi,
         scraper::{GetText, to_digit_next},
         upstream::SALES_ROUTE,
@@ -28,7 +28,7 @@ const NON_HEADER_CELL_SELECTOR: &str =
 
 impl UnicumApi {
     /// Returns sales from `since` through `until`.
-    pub(in crate::outbound::official) async fn get_sales_upstream(
+    pub(in crate::outbound) async fn get_sales_upstream(
         &mut self,
         machine_id: MachineId,
         since: Date,

@@ -3,8 +3,8 @@ use uuid::Uuid;
 
 use crate::{
     entities::Machine,
-    outbound::official::{
-        ModuleError, RequestBuilderExt, UnicumApi, UserInResponse, upstream::GET_MACHINES_ROUTE,
+    outbound::{
+        ModuleError, RequestBuilderExt, UnicumApi, User, upstream::GET_MACHINES_ROUTE,
     },
 };
 
@@ -46,7 +46,7 @@ impl UnicumApi {
 #[derive(Debug, Serialize, Deserialize)]
 struct GetMachinesResponse {
     pub machines: Vec<UpstreamMachine>,
-    pub user: UserInResponse,
+    pub user: User,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
