@@ -101,6 +101,12 @@ impl UnicumApiCache {
             .and_then(Cache::get)
             .cloned()
     }
+    pub fn invalidate_state_mapping_cache(&self, id: &MachineId) {
+        self.state_mappings_caches
+            .write()
+            .expect("state mapping cache lock poisoned")
+            .remove(id);
+    }
 }
 impl Default for UnicumApiCache {
     fn default() -> Self {

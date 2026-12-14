@@ -10,7 +10,7 @@ use std::{collections::HashMap, sync::LazyLock};
 use log::debug;
 use scraper::{Html, Selector};
 
-use crate::entities::{MachineId, MachineState};
+use crate::entities::{MachineId, MachineState, MachineStateEntry};
 use crate::outbound::cache::StateMapping;
 use crate::outbound::scraper::{GetText, coordinate_to_row_and_col, parse_required_attr};
 use crate::outbound::upstream::SET_STATE_ROUTE;
@@ -25,6 +25,41 @@ static INPUT_SELECTOR: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("input").expect("static selector should be valid"));
 
 impl UnicumApi {
+    async fn fetch_state_mapping(
+        &self,
+        machine_id: MachineId,
+        url: &str,
+    ) -> Result<StateMapping, ModuleError> {
+        let resp = self.send_authenticated(|client| client.get(url)).await?;
+        let resp_html = resp.text().await?;
+        let html = Html::parse_document(&resp_html);
+
+        let mut state_mapping: StateMapping = HashMap::new();
+        for row in html.select(&ROW_SELECTOR) {
+            let coordinate = row
+                .select(&COORDINATE_SELECTOR)
+                .next()
+                .map(|td| td.text_string())
+                .unwrap_or_default();
+            let (r, c) = coordinate_to_row_and_col(coordinate.trim())?;
+
+            let input = row
+                .select(&INPUT_SELECTOR)
+                .next()
+                .ok_or(ScraperError::MissingElement {
+                    element: "input".into(),
+                })?;
+            let mapped_to = parse_required_attr(input, "name")?.to_owned();
+
+            state_mapping.insert((r, c), mapped_to);
+        }
+
+        self.cache
+            .set_state_mapping_cache(machine_id, state_mapping.clone());
+
+        Ok(state_mapping)
+    }
+
     pub(in crate::outbound) async fn set_state_upstream(
         &self,
         machine_id: MachineId,
@@ -41,56 +76,17 @@ impl UnicumApi {
 
         let url = SET_STATE_ROUTE(result.hex_bookmark.clone());
 
-        // Get mappings
-        let mapping = match self.cache.get_state_mapping_cache(machine_id) {
-            Some(v) => v,
-            None => {
-                let resp = self.send_authenticated(|client| client.get(&url)).await?;
-                let resp_html = resp.text().await?;
-
-                let html = Html::parse_document(&resp_html);
-
-                let mut state_mapping: StateMapping = HashMap::new();
-
-                for row in html.select(&ROW_SELECTOR) {
-                    let coordinate = row
-                        .select(&COORDINATE_SELECTOR)
-                        .next()
-                        .map(|td| td.text_string())
-                        .unwrap_or_default();
-                    let (r, c) = coordinate_to_row_and_col(coordinate.trim())?;
-
-                    let input =
-                        row.select(&INPUT_SELECTOR)
-                            .next()
-                            .ok_or(ScraperError::MissingElement {
-                                element: "input".into(),
-                            })?;
-                    let mapped_to = parse_required_attr(input, "name")?.to_owned();
-
-                    state_mapping.insert((r, c), mapped_to);
-                }
-
-                self.cache
-                    .set_state_mapping_cache(machine_id, state_mapping.clone());
-
-                state_mapping
+        let mut req = 'req: {
+            if let Some(cached) = self.cache.get_state_mapping_cache(machine_id)
+                && let Ok(req) = build_state_form_request(&state, &cached)
+            {
+                break 'req req;
             }
-        };
 
-        let mut req: HashMap<String, String> = HashMap::new();
-        for entry in state {
-            let mapped_to = mapping
-                .get(&(entry.product.row, entry.product.col))
-                .ok_or(ModuleError::Scraper(ScraperError::ParseError {
-                    cause: format!(
-                        "Missing mapping for row{} col{}",
-                        entry.product.row, entry.product.col
-                    ),
-                }))?
-                .clone();
-            req.insert(mapped_to, entry.cur.to_string());
-        }
+            self.cache.invalidate_state_mapping_cache(&machine_id);
+            let fresh = self.fetch_state_mapping(machine_id, &url).await?;
+            build_state_form_request(&state, &fresh)?
+        };
         req.insert("m".into(), encashment_id);
         req.insert("a".into(), String::new());
 
@@ -107,4 +103,26 @@ impl UnicumApi {
 
         Ok(())
     }
+}
+
+fn build_state_form_request(
+    state: &[MachineStateEntry],
+    mapping: &StateMapping,
+) -> Result<HashMap<String, String>, ModuleError> {
+    let mut req = HashMap::with_capacity(state.len() + 2);
+    for entry in state {
+        let mapped_to = mapping
+            .get(&(entry.product.row, entry.product.col))
+            .ok_or_else(|| {
+                ModuleError::Scraper(ScraperError::ParseError {
+                    cause: format!(
+                        "Missing mapping for row{} col{}",
+                        entry.product.row, entry.product.col
+                    ),
+                })
+            })?
+            .clone();
+        req.insert(mapped_to, entry.cur.to_string());
+    }
+    Ok(req)
 }

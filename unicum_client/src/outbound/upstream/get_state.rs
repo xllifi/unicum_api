@@ -67,6 +67,9 @@ impl UnicumApi {
         self.set_token(resp_json.user.token).await;
         self.cache
             .set_state_cache(machine_id, machine_state.clone());
+        if !use_cache {
+            self.cache.invalidate_state_mapping_cache(&machine_id);
+        }
 
         Ok(machine_state)
     }
