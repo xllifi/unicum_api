@@ -18,8 +18,6 @@ pub async fn get(
 ) -> Result<Json<MachineState>, ApiError> {
     let machine_state = state
         .unicum
-        .lock()
-        .await
         .get_state(request.machine_id, request.use_cache)
         .await?;
 
@@ -39,8 +37,6 @@ pub async fn set(
 ) -> Result<StatusCode, ApiError> {
     state
         .unicum
-        .lock()
-        .await
         .set_state(request.machine_id, request.machine_state)
         .await?;
 

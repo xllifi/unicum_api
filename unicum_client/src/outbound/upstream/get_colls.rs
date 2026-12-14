@@ -3,15 +3,12 @@ use time::OffsetDateTime;
 
 use crate::{
     entities::MachineId,
-    outbound::{
-        ModuleError, RequestBuilderExt, UnicumApi, User,
-        upstream::COLL_LIST_ROUTE,
-    },
+    outbound::{ModuleError, RequestBuilderExt, UnicumApi, User, upstream::COLL_LIST_ROUTE},
 };
 
 impl UnicumApi {
     pub(crate) async fn get_encashments_and_bm(
-        &mut self,
+        &self,
         machine_id: MachineId,
         count: u8,
     ) -> Result<EncashmentsAndBookmark, ModuleError> {
@@ -30,7 +27,7 @@ impl UnicumApi {
 
         let json: CollListResponse = res.json().await?;
 
-        self.set_token(json.user.token);
+        self.set_token(json.user.token).await;
 
         let hex = Self::convert_machine_bookmark_to_hex(json.bookmark)?;
         Ok(EncashmentsAndBookmark {

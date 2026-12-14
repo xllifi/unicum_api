@@ -1,13 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+use crate::entities::{MachineId, MachineState, MachineStateEntry, Product};
 use crate::outbound::model::product::UpstreamProduct;
 use crate::outbound::upstream::CURSTATE_ROUTE;
-use crate::outbound::{
-    ModuleError, RequestBuilderExt, UnicumApi, User, scraper::to_digit_next,
-};
-use crate::{
-    entities::{MachineId, MachineState, MachineStateEntry, Product},
-};
+use crate::outbound::{ModuleError, RequestBuilderExt, UnicumApi, User, scraper::to_digit_next};
 
 #[derive(Debug, Serialize, Deserialize)]
 struct CurstateRequest {
@@ -22,12 +18,12 @@ struct CurstateResponse {
 
 impl UnicumApi {
     pub(in crate::outbound) async fn get_state_upstream(
-        &mut self,
+        &self,
         machine_id: MachineId,
         use_cache: bool,
     ) -> Result<MachineState, ModuleError> {
         if use_cache && let Some(state_cache) = self.cache.get_state_cache(machine_id) {
-            return Ok(state_cache.clone());
+            return Ok(state_cache);
         }
 
         let req = CurstateRequest {
@@ -71,7 +67,7 @@ impl UnicumApi {
         });
 
         // Update caches
-        self.set_token(resp_json.user.token);
+        self.set_token(resp_json.user.token).await;
         self.cache
             .set_state_cache(machine_id, machine_state.clone());
 

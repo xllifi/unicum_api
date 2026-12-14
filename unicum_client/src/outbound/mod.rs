@@ -1,9 +1,11 @@
 mod cache;
 mod error;
-mod scraper;
 mod model;
+mod scraper;
 mod upstream;
 mod util;
+
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use error::ModuleError;
@@ -12,7 +14,9 @@ pub(crate) use model::User;
 pub(super) use util::RequestBuilderExt;
 
 use crate::{
-    contracts::{ContractError, Contracts}, entities::{Date, Machine, MachineId, MachineSales, MachineState}, outbound::cache::UnicumApiCache,
+    contracts::{ContractError, Contracts},
+    entities::{Date, Machine, MachineId, MachineSales, MachineState},
+    outbound::cache::UnicumApiCache,
 };
 use tokio::time::{Duration as TokioDuration, sleep};
 
@@ -27,7 +31,7 @@ pub struct UnicumApi {
     pub(super) username: String,
     pub(super) password: String,
 
-    cache: UnicumApiCache,
+    cache: Arc<UnicumApiCache>,
 }
 
 impl UnicumApi {
@@ -40,78 +44,86 @@ impl UnicumApi {
             http_client,
             username,
             password,
-            cache: UnicumApiCache::default(),
+            cache: Arc::new(UnicumApiCache::default()),
         }
     }
 
-    pub(super) fn set_token(&mut self, token: String) {
+    pub(super) async fn set_token(&self, token: String) {
         let prefix: String = token.chars().take(4).collect();
         info!("Setting a new Unicum API token: {prefix}...");
-        self.cache.token.set(token);
+        self.cache.token.write().await.set(token);
     }
 
-    fn invalidate_token_if_unauthorized<T>(
-        &mut self,
+    async fn invalidate_token_if_unauthorized<T>(
+        &self,
         result: Result<T, ModuleError>,
     ) -> Result<T, ContractError> {
         if let Err(ModuleError::HttpStatus { status }) = &result
             && matches!(*status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
         {
-            self.cache.token.invalidate();
+            self.cache.token.write().await.invalidate();
         }
         result.map_err(Into::into)
     }
 
-    pub(super) async fn get_token(&mut self) -> Result<String, ModuleError> {
-        match self.cache.token.get() {
-            Some(token) => Ok(token.to_string()),
-            None => loop {
-                match self.try_login().await {
-                    Err(ModuleError::RetryLogin) => {
-                        info!("API busy, retrying in 200ms");
-                        sleep(TokioDuration::from_millis(200)).await;
-                    }
-                    Ok(token) => {
-                        self.set_token(token.clone());
-                        return Ok(token);
-                    }
-                    Err(error) => return Err(error),
+    pub(super) async fn get_token(&self) -> Result<String, ModuleError> {
+        if let Some(token) = self.cache.token.read().await.get() {
+            return Ok(token.to_owned());
+        }
+
+        let mut token_guard = self.cache.token.write().await;
+        if let Some(token) = token_guard.get() {
+            return Ok(token.to_owned());
+        }
+
+        loop {
+            match self.try_login().await {
+                Err(ModuleError::RetryLogin) => {
+                    info!("API busy, retrying in 200ms");
+                    sleep(TokioDuration::from_millis(200)).await;
                 }
-            },
+                Ok(token) => {
+                    let prefix: String = token.chars().take(4).collect();
+                    info!("Setting a new Unicum API token: {prefix}...");
+                    token_guard.set(token.clone());
+                    return Ok(token);
+                }
+                Err(error) => return Err(error),
+            }
         }
     }
 }
 
 #[async_trait]
 impl Contracts for UnicumApi {
-    async fn get_machines(&mut self, use_cache: bool) -> Result<Vec<Machine>, ContractError> {
+    async fn get_machines(&self, use_cache: bool) -> Result<Vec<Machine>, ContractError> {
         let result = self.get_machines_upstream(use_cache).await;
-        self.invalidate_token_if_unauthorized(result)
+        self.invalidate_token_if_unauthorized(result).await
     }
     async fn get_state(
-        &mut self,
+        &self,
         machine_id: MachineId,
         use_cache: bool,
     ) -> Result<MachineState, ContractError> {
         let result = self.get_state_upstream(machine_id, use_cache).await;
-        self.invalidate_token_if_unauthorized(result)
+        self.invalidate_token_if_unauthorized(result).await
     }
     async fn set_state(
-        &mut self,
+        &self,
         machine_id: MachineId,
         state: MachineState,
     ) -> Result<(), ContractError> {
         let result = self.set_state_upstream(machine_id, state).await;
-        self.invalidate_token_if_unauthorized(result)
+        self.invalidate_token_if_unauthorized(result).await
     }
 
     async fn get_sales(
-        &mut self,
+        &self,
         machine_id: MachineId,
         since: Date,
         until: Date,
     ) -> Result<MachineSales, ContractError> {
         let result = self.get_sales_upstream(machine_id, since, until).await;
-        self.invalidate_token_if_unauthorized(result)
+        self.invalidate_token_if_unauthorized(result).await
     }
 }

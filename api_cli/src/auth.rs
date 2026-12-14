@@ -400,14 +400,14 @@ mod tests {
     }
 
     mod verify_password {
-        use argon2::{Argon2, PasswordHasher, password_hash::SaltString};
+        use argon2::{Argon2, PasswordHasher, password_hash::phc::SaltString};
 
         use crate::auth::verify_password;
 
         fn hash_password(password: &str) -> String {
             let salt = SaltString::from_b64("dGVzdHNhbHQ").expect("test salt should be valid");
             Argon2::default()
-                .hash_password(password.as_bytes(), &salt)
+                .hash_password_with_salt(password.as_bytes(), salt.as_bytes())
                 .expect("password should hash")
                 .to_string()
         }

@@ -40,7 +40,7 @@ static NON_HEADER_CELL_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
 impl UnicumApi {
     /// Returns sales from `since` through `until`.
     pub(in crate::outbound) async fn get_sales_upstream(
-        &mut self,
+        &self,
         machine_id: MachineId,
         since: Date,
         until: Date,
@@ -88,7 +88,7 @@ impl UnicumApi {
 
             // Save token
             let token = resp.get_token_from_cookie()?;
-            self.set_token(token);
+            self.set_token(token).await;
 
             let resp_html = resp.text().await?;
             let resp_json = parse_sales_report(&resp_html, month, year)?;

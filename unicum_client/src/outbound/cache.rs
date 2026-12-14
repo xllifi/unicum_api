@@ -1,6 +1,7 @@
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, sync::RwLock, time::Duration};
 
 use time::OffsetDateTime;
+use tokio::sync::RwLock as TokioRwLock;
 
 use crate::entities::{Machine, MachineId, MachineState};
 
@@ -43,40 +44,71 @@ impl<T> Cache<T> {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct UnicumApiCache {
-    pub token: Cache<String>,
-    pub machines_list_cache: Cache<Vec<Machine>>,
-    pub state_caches: HashMap<MachineId, Cache<MachineState>>,
-    pub state_mappings_caches: HashMap<MachineId, Cache<StateMapping>>,
+    pub token: TokioRwLock<Cache<String>>,
+    pub machines_list_cache: RwLock<Cache<Vec<Machine>>>,
+    pub state_caches: RwLock<HashMap<MachineId, Cache<MachineState>>>,
+    pub state_mappings_caches: RwLock<HashMap<MachineId, Cache<StateMapping>>>,
 }
 impl UnicumApiCache {
-    pub fn set_state_cache(&mut self, id: MachineId, state: MachineState) {
-        self.state_caches
-            .insert(id, Cache::new(state, Duration::from_mins(5)));
+    pub fn get_machines_list(&self) -> Option<Vec<Machine>> {
+        self.machines_list_cache
+            .read()
+            .expect("machines list cache lock poisoned")
+            .get()
+            .cloned()
     }
-    pub fn get_state_cache(&self, id: MachineId) -> Option<&MachineState> {
-        self.state_caches.get(&id).and_then(Cache::get)
-    }
-    pub fn invalidate_state_cache(&mut self, id: &MachineId) {
-        self.state_caches.remove(id);
+    pub fn set_machines_list(&self, machines: Vec<Machine>) {
+        self.machines_list_cache
+            .write()
+            .expect("machines list cache lock poisoned")
+            .set(machines);
     }
 
-    pub fn set_state_mapping_cache(&mut self, id: MachineId, mapping: StateMapping) {
+    pub fn set_state_cache(&self, id: MachineId, state: MachineState) {
+        self.state_caches
+            .write()
+            .expect("state cache lock poisoned")
+            .insert(id, Cache::new(state, Duration::from_mins(5)));
+    }
+    pub fn get_state_cache(&self, id: MachineId) -> Option<MachineState> {
+        self.state_caches
+            .read()
+            .expect("state cache lock poisoned")
+            .get(&id)
+            .and_then(Cache::get)
+            .cloned()
+    }
+    pub fn invalidate_state_cache(&self, id: &MachineId) {
+        self.state_caches
+            .write()
+            .expect("state cache lock poisoned")
+            .remove(id);
+    }
+
+    pub fn set_state_mapping_cache(&self, id: MachineId, mapping: StateMapping) {
         self.state_mappings_caches
+            .write()
+            .expect("state mapping cache lock poisoned")
             .insert(id, Cache::new(mapping, Duration::from_hours(12)));
     }
-    pub fn get_state_mapping_cache(&self, id: MachineId) -> Option<&StateMapping> {
-        self.state_mappings_caches.get(&id).and_then(Cache::get)
+    pub fn get_state_mapping_cache(&self, id: MachineId) -> Option<StateMapping> {
+        self.state_mappings_caches
+            .read()
+            .expect("state mapping cache lock poisoned")
+            .get(&id)
+            .and_then(Cache::get)
+            .cloned()
     }
 }
 impl Default for UnicumApiCache {
     fn default() -> Self {
         Self {
-            token: Cache::new_invalid("".into(), Duration::from_mins(35)),
-            machines_list_cache: Cache::new_invalid(vec![], Duration::from_mins(5)),
-            state_caches: HashMap::new(),
-            state_mappings_caches: HashMap::new(),
+            token: TokioRwLock::new(Cache::new_invalid("".into(), Duration::from_mins(35))),
+            machines_list_cache: RwLock::new(Cache::new_invalid(vec![], Duration::from_mins(5))),
+            state_caches: RwLock::new(HashMap::new()),
+            state_mappings_caches: RwLock::new(HashMap::new()),
         }
     }
 }

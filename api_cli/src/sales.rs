@@ -21,8 +21,6 @@ pub async fn get(
 ) -> Result<Json<MachineSales>, ApiError> {
     let sales = state
         .unicum
-        .lock()
-        .await
         .get_sales(request.machine_id, request.since, request.until)
         .await?;
 

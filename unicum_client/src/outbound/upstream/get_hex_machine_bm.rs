@@ -5,14 +5,13 @@ use serde::{Deserialize, Serialize};
 use crate::{
     entities::MachineId,
     outbound::{
-        ModuleError, RequestBuilderExt, ScraperError, UnicumApi, User,
-        upstream::GET_MACHINE_ROUTE,
+        ModuleError, RequestBuilderExt, ScraperError, UnicumApi, User, upstream::GET_MACHINE_ROUTE,
     },
 };
 
 impl UnicumApi {
     pub(crate) async fn get_hex_machine_bookmark(
-        &mut self,
+        &self,
         machine_id: MachineId,
     ) -> Result<String, ModuleError> {
         let req = GetMachineRequest {
@@ -35,7 +34,7 @@ impl UnicumApi {
 
         let res: GetMachineResponse = serde_json::from_str(&body)?;
 
-        self.set_token(res.user.token);
+        self.set_token(res.user.token).await;
 
         Self::convert_machine_bookmark_to_hex(res.bookmark)
     }

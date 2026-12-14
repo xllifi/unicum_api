@@ -1,23 +1,24 @@
 use std::process::exit;
 
-use argon2::{
-    Argon2, PasswordHasher,
-    password_hash::{SaltString, rand_core::OsRng},
-};
+use argon2::{Argon2, PasswordHasher};
 use inquire::{Confirm, MultiSelect, Text};
 use log::{error, info, warn};
 
 use super::Database;
 use crate::model::{Permissions, User};
 
-pub async fn add_user(database: &Database, username: Option<String>) {
-    let username = username.unwrap_or_else(|| {
+fn prompt_username(username: Option<String>) -> String {
+    username.unwrap_or_else(|| {
         Text::new("Username").prompt().unwrap_or_else(|error| {
             error!("Failed to read username: {error}");
             exit(2);
         })
-    });
-    let existing = match self.find_user(&username).await {
+    })
+}
+
+pub async fn add_user(database: &Database, username: Option<String>) {
+    let username = prompt_username(username);
+    let existing = match database.find_user(&username).await {
         Ok(user) => user,
         Err(error) => {
             error!("Failed to look up user {username}: {error}");
@@ -85,7 +86,7 @@ pub async fn add_user(database: &Database, username: Option<String>) {
         password_hash,
         permissions,
     };
-    match self.upsert_user(&user).await {
+    match database.upsert_user(&user).await {
         Ok(_) => info!("User added successfully!"),
         Err(error) => error!("Failed to add user: {error}"),
     }
@@ -105,7 +106,7 @@ pub async fn del_user(database: &Database, username: Option<String>) {
         return;
     }
 
-    match self.delete_user(&username).await {
+    match database.delete_user(&username).await {
         Ok(false) => warn!("User {username} does not exist."),
         Ok(true) => info!("User deleted successfully!"),
         Err(error) => error!("Failed to delete user: {error}"),
@@ -113,10 +114,8 @@ pub async fn del_user(database: &Database, username: Option<String>) {
 }
 
 fn hash_password(password: &str) -> Result<String, String> {
-    let salt = SaltString::generate(&mut OsRng);
-
     Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .map(|hash| hash.to_string())
         .map_err(|error| error.to_string())
 }

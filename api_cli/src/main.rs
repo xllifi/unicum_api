@@ -1,11 +1,13 @@
-use std::{net::Ipv4Addr, process::exit, sync::Arc};
+use std::{net::Ipv4Addr, process::exit};
 
-use crate::{auth::{request_logger, require_auth}, users::{add_user, del_user}};
+use crate::{
+    auth::{request_logger, require_auth},
+    users::{add_user, del_user},
+};
 use axum::{
     Router, middleware,
     routing::{get, post},
 };
-use tokio::sync::Mutex;
 
 use clap::{Parser, Subcommand};
 use log::{error, info};
@@ -109,15 +111,12 @@ async fn main() {
 #[derive(Clone)]
 pub struct AppState {
     pub database: Database,
-    pub unicum: Arc<Mutex<UnicumApi>>,
+    pub unicum: UnicumApi,
 }
 
 impl AppState {
     pub fn new(database: Database, unicum: UnicumApi) -> Self {
-        Self {
-            database,
-            unicum: Arc::new(Mutex::new(unicum)),
-        }
+        Self { database, unicum }
     }
 }
 

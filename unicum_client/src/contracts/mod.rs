@@ -7,19 +7,19 @@ use super::entities::*;
 
 #[async_trait]
 pub trait Contracts {
-    async fn get_machines(&mut self, cache: bool) -> Result<Vec<Machine>, ContractError>;
+    async fn get_machines(&self, cache: bool) -> Result<Vec<Machine>, ContractError>;
     async fn get_state(
-        &mut self,
+        &self,
         machine_id: MachineId,
         cache: bool,
     ) -> Result<MachineState, ContractError>;
     async fn set_state(
-        &mut self,
+        &self,
         machine_id: MachineId,
         state: MachineState,
     ) -> Result<(), ContractError>;
     async fn get_sales(
-        &mut self,
+        &self,
         machine_id: MachineId,
         since: Date,
         before: Date,

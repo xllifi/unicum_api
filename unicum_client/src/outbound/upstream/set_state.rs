@@ -26,7 +26,7 @@ static INPUT_SELECTOR: LazyLock<Selector> =
 
 impl UnicumApi {
     pub(in crate::outbound) async fn set_state_upstream(
-        &mut self,
+        &self,
         machine_id: MachineId,
         state: MachineState,
     ) -> Result<(), ModuleError> {
@@ -43,7 +43,7 @@ impl UnicumApi {
 
         // Get mappings
         let mapping = match self.cache.get_state_mapping_cache(machine_id) {
-            Some(v) => v.clone(),
+            Some(v) => v,
             None => {
                 let resp = self
                     .http_client

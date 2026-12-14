@@ -23,12 +23,7 @@ pub async fn get(
     } else {
         GetMachinesRequest::default()
     };
-    let machines = state
-        .unicum
-        .lock()
-        .await
-        .get_machines(request.use_cache)
-        .await?;
+    let machines = state.unicum.get_machines(request.use_cache).await?;
 
     Ok(Json(machines))
 }
