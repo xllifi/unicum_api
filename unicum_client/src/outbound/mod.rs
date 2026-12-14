@@ -72,7 +72,11 @@ impl UnicumApi {
             }
 
             if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
-                self.cache.token.write().await.invalidate();
+                let mut token_guard = self.cache.token.write().await;
+                if token_guard.get() == Some(&token) {
+                    token_guard.invalidate();
+                }
+                drop(token_guard);
                 if attempt == 0 {
                     info!("Upstream returned {status}, refreshing token and retrying");
                     continue;

@@ -1,4 +1,4 @@
-use std::{net::Ipv4Addr, process::exit};
+use std::{net::Ipv4Addr, process::exit, sync::Arc};
 
 use crate::{
     auth::{request_logger, require_auth},
@@ -11,6 +11,7 @@ use axum::{
 
 use clap::{Parser, Subcommand};
 use log::{error, info};
+use tokio::sync::Semaphore;
 
 use crate::database::Database;
 use unicum_client::outbound::UnicumApi;
@@ -112,11 +113,19 @@ async fn main() {
 pub struct AppState {
     pub database: Database,
     pub unicum: UnicumApi,
+    pub password_checks: Arc<Semaphore>,
 }
 
 impl AppState {
     pub fn new(database: Database, unicum: UnicumApi) -> Self {
-        Self { database, unicum }
+        let max_concurrent_checks = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1);
+        Self {
+            database,
+            unicum,
+            password_checks: Arc::new(Semaphore::new(max_concurrent_checks)),
+        }
     }
 }
 

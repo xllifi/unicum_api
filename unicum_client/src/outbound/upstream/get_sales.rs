@@ -13,6 +13,8 @@ use crate::{
     },
 };
 
+const MAX_MONTHS_PER_QUERY: usize = 240;
+
 static TABLE_SELECTOR: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("table").expect("static selector should be valid"));
 static HEADER_ROW_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
@@ -52,11 +54,18 @@ impl UnicumApi {
         })?;
 
         if until < since {
-            return Ok(Vec::new());
+            return Err(ModuleError::InvalidInput {
+                cause: "until must not be before since".into(),
+            });
         }
         debug!("Fetching sales data since {since:?} until {until:?}");
 
         let months_to_query = get_months_between(since, until);
+        if months_to_query.len() > MAX_MONTHS_PER_QUERY {
+            return Err(ModuleError::InvalidInput {
+                cause: format!("date range must not exceed {MAX_MONTHS_PER_QUERY} months"),
+            });
+        }
         debug!(
             "Querying months: [{}]",
             months_to_query

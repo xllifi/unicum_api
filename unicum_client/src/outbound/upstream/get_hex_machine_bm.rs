@@ -22,8 +22,6 @@ impl UnicumApi {
 
         let body = res.text().await?;
 
-        debug!("{body}");
-
         let res: GetMachineResponse = serde_json::from_str(&body)?;
 
         self.set_token(res.user.token).await;

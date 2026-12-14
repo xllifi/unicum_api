@@ -95,14 +95,26 @@ pub async fn require_auth(
             ApiError::Unauthorized
         })?;
 
+    let permit = state
+        .password_checks
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|error| {
+            error!("Password check semaphore closed: {error}");
+            ApiError::Internal
+        })?;
     let password_hash = user.password_hash.clone();
-    let verification =
-        tokio::task::spawn_blocking(move || verify_password(&password, &password_hash))
-            .await
-            .map_err(|error| {
-                error!("Password verification task failed: {error}");
-                ApiError::Internal
-            })?;
+    let verification = tokio::task::spawn_blocking(move || {
+        let result = verify_password(&password, &password_hash);
+        drop(permit);
+        result
+    })
+    .await
+    .map_err(|error| {
+        error!("Password verification task failed: {error}");
+        ApiError::Internal
+    })?;
 
     if verification.is_err() {
         warn!("Authentication failed for user {username}");
