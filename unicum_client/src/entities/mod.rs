@@ -35,7 +35,7 @@ pub struct MachineStateEntry {
     pub product: Product,
     pub price: f32,
 
-    pub max: u8,
+    pub max: u64,
     pub cur: i8,
 }
 

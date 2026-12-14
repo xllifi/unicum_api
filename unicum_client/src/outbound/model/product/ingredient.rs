@@ -8,5 +8,6 @@ pub struct IngredientProduct {
     pub max: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub level: Option<f64>,
-    pub vends: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vends: Option<f64>,
 }
