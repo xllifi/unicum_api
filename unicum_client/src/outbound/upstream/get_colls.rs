@@ -3,7 +3,7 @@ use time::OffsetDateTime;
 
 use crate::{
     entities::MachineId,
-    outbound::{ModuleError, RequestBuilderExt, UnicumApi, User, upstream::COLL_LIST_ROUTE},
+    outbound::{ModuleError, UnicumApi, User, upstream::COLL_LIST_ROUTE},
 };
 
 impl UnicumApi {
@@ -18,11 +18,7 @@ impl UnicumApi {
             timestamp: OffsetDateTime::now_utc(),
         };
         let res = self
-            .http_client
-            .post(COLL_LIST_ROUTE)
-            .json(&req)
-            .add_token_cookie(self.get_token().await?)
-            .send_checked()
+            .send_authenticated(|client| client.post(COLL_LIST_ROUTE).json(&req))
             .await?;
 
         let json: CollListResponse = res.json().await?;

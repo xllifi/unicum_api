@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::entities::{MachineId, MachineState, MachineStateEntry, Product};
 use crate::outbound::model::product::UpstreamProduct;
 use crate::outbound::upstream::CURSTATE_ROUTE;
-use crate::outbound::{ModuleError, RequestBuilderExt, UnicumApi, User, scraper::to_digit_next};
+use crate::outbound::{ModuleError, UnicumApi, User, scraper::to_digit_next};
 
 #[derive(Debug, Serialize, Deserialize)]
 struct CurstateRequest {
@@ -30,12 +30,9 @@ impl UnicumApi {
             machineguid: machine_id.to_string(),
         };
 
-        #[rustfmt::skip]
-        let resp = self.http_client
-            .post(CURSTATE_ROUTE)
-            .json(&req)
-            .add_token_cookie(self.get_token().await?)
-            .send_checked().await?;
+        let resp = self
+            .send_authenticated(|client| client.post(CURSTATE_ROUTE).json(&req))
+            .await?;
 
         let resp_text = resp.text().await?;
         let resp_json: CurstateResponse = serde_json::from_str(&resp_text)?;

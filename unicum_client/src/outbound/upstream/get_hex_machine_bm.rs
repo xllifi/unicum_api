@@ -4,9 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     entities::MachineId,
-    outbound::{
-        ModuleError, RequestBuilderExt, ScraperError, UnicumApi, User, upstream::GET_MACHINE_ROUTE,
-    },
+    outbound::{ModuleError, ScraperError, UnicumApi, User, upstream::GET_MACHINE_ROUTE},
 };
 
 impl UnicumApi {
@@ -17,15 +15,9 @@ impl UnicumApi {
         let req = GetMachineRequest {
             machineguid: machine_id.to_string(),
         };
-        let token = self.get_token().await?;
-        let token_prefix: String = token.chars().take(4).collect();
-        debug!("Sending request {req:?} to {GET_MACHINE_ROUTE} with token {token_prefix}...");
+        debug!("Sending request {req:?} to {GET_MACHINE_ROUTE}");
         let res = self
-            .http_client
-            .post(GET_MACHINE_ROUTE)
-            .json(&req)
-            .add_token_cookie(token)
-            .send_checked()
+            .send_authenticated(|client| client.post(GET_MACHINE_ROUTE).json(&req))
             .await?;
 
         let body = res.text().await?;

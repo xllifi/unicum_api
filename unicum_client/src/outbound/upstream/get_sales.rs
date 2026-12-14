@@ -7,10 +7,9 @@ use time::Month;
 use crate::{
     entities::{Date, MachineId, MachineSales, MachineSalesEntry, Product},
     outbound::{
-        ModuleError, RequestBuilderExt, ScraperError, UnicumApi,
+        ModuleError, ScraperError, UnicumApi,
         scraper::{GetText, to_digit_next},
         upstream::SALES_ROUTE,
-        util::ResponseExt,
     },
 };
 
@@ -79,16 +78,8 @@ impl UnicumApi {
             ];
 
             let resp = self
-                .http_client
-                .post(&url)
-                .form(&req)
-                .add_token_cookie(self.get_token().await?.to_owned())
-                .send_checked()
+                .send_authenticated(|client| client.post(&url).form(&req))
                 .await?;
-
-            // Save token
-            let token = resp.get_token_from_cookie()?;
-            self.set_token(token).await;
 
             let resp_html = resp.text().await?;
             let resp_json = parse_sales_report(&resp_html, month, year)?;

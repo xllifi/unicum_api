@@ -14,7 +14,7 @@ use crate::entities::{MachineId, MachineState};
 use crate::outbound::cache::StateMapping;
 use crate::outbound::scraper::{GetText, coordinate_to_row_and_col, parse_required_attr};
 use crate::outbound::upstream::SET_STATE_ROUTE;
-use crate::outbound::{ModuleError, RequestBuilderExt, ScraperError, UnicumApi};
+use crate::outbound::{ModuleError, ScraperError, UnicumApi};
 
 static ROW_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
     Selector::parse("form > table tr:not(:first-child)").expect("static selector should be valid")
@@ -45,12 +45,7 @@ impl UnicumApi {
         let mapping = match self.cache.get_state_mapping_cache(machine_id) {
             Some(v) => v,
             None => {
-                let resp = self
-                    .http_client
-                    .get(&url)
-                    .add_token_cookie(self.get_token().await?)
-                    .send_checked()
-                    .await?;
+                let resp = self.send_authenticated(|client| client.get(&url)).await?;
                 let resp_html = resp.text().await?;
 
                 let html = Html::parse_document(&resp_html);
@@ -105,11 +100,7 @@ impl UnicumApi {
         );
 
         let response = self
-            .http_client
-            .post(url)
-            .form(&req)
-            .add_token_cookie(self.get_token().await?)
-            .send_checked()
+            .send_authenticated(|client| client.post(&url).form(&req))
             .await?;
         response.text().await?;
         self.cache.invalidate_state_cache(&machine_id);

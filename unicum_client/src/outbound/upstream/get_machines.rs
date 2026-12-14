@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::{
     entities::Machine,
-    outbound::{ModuleError, RequestBuilderExt, UnicumApi, User, upstream::GET_MACHINES_ROUTE},
+    outbound::{ModuleError, UnicumApi, User, upstream::GET_MACHINES_ROUTE},
 };
 
 impl UnicumApi {
@@ -16,10 +16,7 @@ impl UnicumApi {
         }
 
         let resp = self
-            .http_client
-            .post(GET_MACHINES_ROUTE)
-            .add_token_cookie(self.get_token().await?)
-            .send_checked()
+            .send_authenticated(|client| client.post(GET_MACHINES_ROUTE))
             .await?;
 
         let resp_text = resp.text().await?;

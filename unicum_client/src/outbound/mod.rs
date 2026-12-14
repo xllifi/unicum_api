@@ -3,7 +3,6 @@ mod error;
 mod model;
 mod scraper;
 mod upstream;
-mod util;
 
 use std::sync::Arc;
 
@@ -11,7 +10,6 @@ use async_trait::async_trait;
 use error::ModuleError;
 pub(crate) use error::ScraperError;
 pub(crate) use model::User;
-pub(super) use util::RequestBuilderExt;
 
 use crate::{
     contracts::{ContractError, Contracts},
@@ -21,7 +19,7 @@ use crate::{
 use tokio::time::{Duration as TokioDuration, sleep};
 
 use log::info;
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, RequestBuilder, Response, StatusCode};
 
 pub static TOKEN_COOKIE_PREFIX: &str = "nvmc_login=";
 
@@ -54,16 +52,50 @@ impl UnicumApi {
         self.cache.token.write().await.set(token);
     }
 
-    async fn invalidate_token_if_unauthorized<T>(
+    pub(super) async fn send_authenticated(
         &self,
-        result: Result<T, ModuleError>,
-    ) -> Result<T, ContractError> {
-        if let Err(ModuleError::HttpStatus { status }) = &result
-            && matches!(*status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
-        {
-            self.cache.token.write().await.invalidate();
+        build: impl Fn(&Client) -> RequestBuilder,
+    ) -> Result<Response, ModuleError> {
+        for attempt in 0..2 {
+            let token = self.get_token().await?;
+            let response = build(&self.http_client)
+                .header("Cookie", format!("{TOKEN_COOKIE_PREFIX}{token}"))
+                .send()
+                .await?;
+            let status = response.status();
+
+            if status.is_success() {
+                if let Some(new_token) = Self::extract_token_from_cookie(&response) {
+                    self.set_token(new_token).await;
+                }
+                return Ok(response);
+            }
+
+            if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+                self.cache.token.write().await.invalidate();
+                if attempt == 0 {
+                    info!("Upstream returned {status}, refreshing token and retrying");
+                    continue;
+                }
+            }
+
+            return Err(ModuleError::HttpStatus { status });
         }
-        result.map_err(Into::into)
+        unreachable!()
+    }
+
+    fn extract_token_from_cookie(response: &Response) -> Option<String> {
+        let val = response
+            .headers()
+            .get_all("set-cookie")
+            .iter()
+            .filter_map(|hv| hv.to_str().ok())
+            .find(|x| x.contains(TOKEN_COOKIE_PREFIX))?;
+
+        let start_idx = val.find(TOKEN_COOKIE_PREFIX)? + TOKEN_COOKIE_PREFIX.len();
+        let rest = &val[start_idx..];
+        let token = rest.split(';').next().unwrap_or(rest);
+        Some(token.to_owned())
     }
 
     pub(super) async fn get_token(&self) -> Result<String, ModuleError> {
@@ -97,24 +129,27 @@ impl UnicumApi {
 #[async_trait]
 impl Contracts for UnicumApi {
     async fn get_machines(&self, use_cache: bool) -> Result<Vec<Machine>, ContractError> {
-        let result = self.get_machines_upstream(use_cache).await;
-        self.invalidate_token_if_unauthorized(result).await
+        self.get_machines_upstream(use_cache)
+            .await
+            .map_err(Into::into)
     }
     async fn get_state(
         &self,
         machine_id: MachineId,
         use_cache: bool,
     ) -> Result<MachineState, ContractError> {
-        let result = self.get_state_upstream(machine_id, use_cache).await;
-        self.invalidate_token_if_unauthorized(result).await
+        self.get_state_upstream(machine_id, use_cache)
+            .await
+            .map_err(Into::into)
     }
     async fn set_state(
         &self,
         machine_id: MachineId,
         state: MachineState,
     ) -> Result<(), ContractError> {
-        let result = self.set_state_upstream(machine_id, state).await;
-        self.invalidate_token_if_unauthorized(result).await
+        self.set_state_upstream(machine_id, state)
+            .await
+            .map_err(Into::into)
     }
 
     async fn get_sales(
@@ -123,7 +158,8 @@ impl Contracts for UnicumApi {
         since: Date,
         until: Date,
     ) -> Result<MachineSales, ContractError> {
-        let result = self.get_sales_upstream(machine_id, since, until).await;
-        self.invalidate_token_if_unauthorized(result).await
+        self.get_sales_upstream(machine_id, since, until)
+            .await
+            .map_err(Into::into)
     }
 }

@@ -2,7 +2,7 @@ use log::{error, info};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 
-use crate::outbound::{ModuleError, RequestBuilderExt, UnicumApi, upstream::LOGIN_ROUTE};
+use crate::outbound::{ModuleError, UnicumApi, upstream::LOGIN_ROUTE};
 
 #[derive(Debug, Serialize, Deserialize)]
 struct LoginRequest<'a> {
@@ -23,21 +23,17 @@ impl UnicumApi {
             password: &self.password,
         };
         info!("Authenticating with Unicum as {}", req.username);
-        let response = self
-            .http_client
-            .post(LOGIN_ROUTE)
-            .json(&req)
-            .send_checked()
-            .await;
+        let response = self.http_client.post(LOGIN_ROUTE).json(&req).send().await?;
 
-        if let Err(ModuleError::HttpStatus { status }) = response.as_ref() {
+        let status = response.status();
+        if !status.is_success() {
             error!("(UnicumApi::try_login) Error with status: {status:?}");
-            if *status == StatusCode::CONFLICT {
+            if status == StatusCode::CONFLICT {
                 return Err(ModuleError::RetryLogin);
             }
+            return Err(ModuleError::HttpStatus { status });
         }
 
-        let response = response?;
         let res: LoginResponse = response.json().await?;
 
         Ok(res.token)
