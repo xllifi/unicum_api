@@ -38,6 +38,9 @@ impl<T> Cache<T> {
         self.value = value;
         self.valid_until = OffsetDateTime::now_utc() + self.valid_duration;
     }
+    pub fn invalidate(&mut self) {
+        self.valid_until = OffsetDateTime::UNIX_EPOCH;
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -54,6 +57,9 @@ impl UnicumApiCache {
     }
     pub fn get_state_cache(&self, id: MachineId) -> Option<&MachineState> {
         self.state_caches.get(&id).and_then(Cache::get)
+    }
+    pub fn invalidate_state_cache(&mut self, id: &MachineId) {
+        self.state_caches.remove(id);
     }
 
     pub fn set_state_mapping_cache(&mut self, id: MachineId, mapping: StateMapping) {

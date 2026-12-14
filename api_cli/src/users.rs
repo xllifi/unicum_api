@@ -1,30 +1,22 @@
 use std::process::exit;
 
-use argon2::{Argon2, PasswordHasher, password_hash::SaltString};
+use argon2::{
+    Argon2, PasswordHasher,
+    password_hash::{SaltString, rand_core::OsRng},
+};
 use inquire::{Confirm, MultiSelect, Text};
 use log::{error, info, warn};
 use sqlx::PgPool;
 
-use crate::model::{Permissions, User};
+use crate::{database, model::Permissions};
 
-fn hash_password(password: &str, salt: &str) -> Result<String, String> {
-    let salt = SaltString::from_b64(salt).map_err(|error| error.to_string())?;
+fn hash_password(password: &str) -> Result<String, String> {
+    let salt = SaltString::generate(&mut OsRng);
 
     Argon2::default()
         .hash_password(password.as_bytes(), &salt)
         .map(|hash| hash.to_string())
         .map_err(|error| error.to_string())
-}
-
-async fn find_user(pool: &PgPool, username: &str) -> Result<Option<User>, sqlx::Error> {
-    sqlx::query_as::<_, User>(
-        "SELECT username, password_hash, permissions
-         FROM users
-         WHERE username = $1",
-    )
-    .bind(username)
-    .fetch_optional(pool)
-    .await
 }
 
 fn prompt_username(username: Option<String>) -> String {
@@ -57,9 +49,9 @@ fn prompt_permissions(existing: Option<Permissions>) -> Permissions {
     }
 }
 
-pub async fn useradd(username: Option<String>, pool: PgPool, salt: &str) {
+pub async fn useradd(username: Option<String>, pool: PgPool) {
     let username = prompt_username(username);
-    let existing = match find_user(&pool, &username).await {
+    let existing = match database::find_user(&pool, &username).await {
         Ok(user) => user,
         Err(error) => {
             error!("Failed to look up user {username}: {error}");
@@ -78,7 +70,7 @@ pub async fn useradd(username: Option<String>, pool: PgPool, salt: &str) {
             exit(2);
         });
     let password_hash = match password {
-        Some(password) => hash_password(&password, salt).unwrap_or_else(|error| {
+        Some(password) => hash_password(&password).unwrap_or_else(|error| {
             error!("Failed to hash password: {error}");
             exit(2);
         }),

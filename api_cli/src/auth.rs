@@ -8,10 +8,9 @@ use axum::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use log::{error, info, warn};
-use sqlx::PgPool;
 
 use crate::{
-    ApiError,
+    ApiError, database,
     model::{Permissions, User},
 };
 
@@ -23,17 +22,6 @@ fn verify_password(password: &str, encoded_hash: &str) -> Result<(), String> {
     Argon2::default()
         .verify_password(password.as_bytes(), &hash)
         .map_err(|error| error.to_string())
-}
-
-async fn find_user(pool: &PgPool, username: &str) -> Result<Option<User>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT username, password_hash, permissions
-         FROM users
-         WHERE username = $1",
-    )
-    .bind(username)
-    .fetch_optional(pool)
-    .await
 }
 
 fn decode_basic_credentials(request: &Request) -> Result<(String, String), ApiError> {
@@ -94,7 +82,7 @@ pub async fn require_auth(
     next: Next,
 ) -> Result<Response, ApiError> {
     let (username, password) = decode_basic_credentials(&request)?;
-    let user = find_user(&state.database, &username)
+    let user = database::find_user(&state.database, &username)
         .await
         .map_err(|error| {
             error!("Query for {username} failed: {error}");
@@ -105,7 +93,16 @@ pub async fn require_auth(
             ApiError::Unauthorized
         })?;
 
-    if verify_password(&password, &user.password_hash).is_err() {
+    let password_hash = user.password_hash.clone();
+    let verification =
+        tokio::task::spawn_blocking(move || verify_password(&password, &password_hash))
+            .await
+            .map_err(|error| {
+                error!("Password verification task failed: {error}");
+                ApiError::Internal
+            })?;
+
+    if verification.is_err() {
         warn!("Authentication failed for user {username}");
         return Err(ApiError::Unauthorized);
     }

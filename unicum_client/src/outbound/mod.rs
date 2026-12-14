@@ -17,7 +17,7 @@ use crate::{
 use tokio::time::{Duration as TokioDuration, sleep};
 
 use log::info;
-use reqwest::Client;
+use reqwest::{Client, StatusCode};
 
 pub static TOKEN_COOKIE_PREFIX: &str = "nvmc_login=";
 
@@ -32,8 +32,12 @@ pub struct UnicumApi {
 
 impl UnicumApi {
     pub fn new(username: String, password: String) -> Self {
+        let http_client = Client::builder()
+            .timeout(std::time::Duration::from_secs(60))
+            .build()
+            .expect("HTTP client should build");
         Self {
-            http_client: Client::new(),
+            http_client,
             username,
             password,
             cache: UnicumApiCache::default(),
@@ -41,8 +45,21 @@ impl UnicumApi {
     }
 
     pub(super) fn set_token(&mut self, token: String) {
-        info!("Setting a new Unicum API token: {}", token);
+        let prefix: String = token.chars().take(4).collect();
+        info!("Setting a new Unicum API token: {prefix}...");
         self.cache.token.set(token);
+    }
+
+    fn invalidate_token_if_unauthorized<T>(
+        &mut self,
+        result: Result<T, ModuleError>,
+    ) -> Result<T, ContractError> {
+        if let Err(ModuleError::HttpStatus { status }) = &result
+            && matches!(*status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
+        {
+            self.cache.token.invalidate();
+        }
+        result.map_err(Into::into)
     }
 
     pub(super) async fn get_token(&mut self) -> Result<String, ModuleError> {
@@ -68,27 +85,24 @@ impl UnicumApi {
 #[async_trait]
 impl Contracts for UnicumApi {
     async fn get_machines(&mut self, use_cache: bool) -> Result<Vec<Machine>, ContractError> {
-        self.get_machines_upstream(use_cache)
-            .await
-            .map_err(Into::into)
+        let result = self.get_machines_upstream(use_cache).await;
+        self.invalidate_token_if_unauthorized(result)
     }
     async fn get_state(
         &mut self,
         machine_id: MachineId,
         use_cache: bool,
     ) -> Result<MachineState, ContractError> {
-        self.get_state_upstream(machine_id, use_cache)
-            .await
-            .map_err(Into::into)
+        let result = self.get_state_upstream(machine_id, use_cache).await;
+        self.invalidate_token_if_unauthorized(result)
     }
     async fn set_state(
         &mut self,
         machine_id: MachineId,
         state: MachineState,
     ) -> Result<(), ContractError> {
-        self.set_state_upstream(machine_id, state)
-            .await
-            .map_err(Into::into)
+        let result = self.set_state_upstream(machine_id, state).await;
+        self.invalidate_token_if_unauthorized(result)
     }
 
     async fn get_sales(
@@ -97,8 +111,7 @@ impl Contracts for UnicumApi {
         since: Date,
         until: Date,
     ) -> Result<MachineSales, ContractError> {
-        self.get_sales_upstream(machine_id, since, until)
-            .await
-            .map_err(Into::into)
+        let result = self.get_sales_upstream(machine_id, since, until).await;
+        self.invalidate_token_if_unauthorized(result)
     }
 }

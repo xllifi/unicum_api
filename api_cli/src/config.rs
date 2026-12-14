@@ -33,10 +33,6 @@ pub fn postgres_url() -> Result<String, ConfigError> {
     required_env("POSTGRES_URL", "a Postgres URL")
 }
 
-pub fn password_salt() -> Result<String, ConfigError> {
-    required_env("SALT_B64", "a password salt")
-}
-
 pub fn unicum_username() -> Result<String, ConfigError> {
     required_env("UNICUM_USERNAME", "a Unicum username")
 }

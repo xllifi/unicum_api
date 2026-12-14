@@ -49,19 +49,21 @@ enum Commands {
         /// Port number to listen on
         #[arg(short, long, default_value_t = 3000)]
         port: u16,
-        /// Port number to listen on
+        /// IP address to listen on
         #[arg(short, long, default_value_t = Ipv4Addr::new(127, 0, 0, 1))]
         ip: Ipv4Addr,
     },
     /// Add a user
     Useradd { username: Option<String> },
-    /// Delere a user
+    /// Delete a user
     Userdel { username: Option<String> },
 }
 
 #[tokio::main]
 async fn main() {
-    if let Err(error) = logging::setup().apply() {
+    let cli = Cli::parse();
+
+    if let Err(error) = logging::setup(cli.verbose).apply() {
         eprintln!("Failed to initialize logger: {error}");
         exit(2);
     }
@@ -74,8 +76,6 @@ async fn main() {
             exit(2);
         }
     }
-
-    let cli = Cli::parse();
 
     let postgres_url = config::postgres_url().unwrap_or_else(|error| {
         error!("{error}");
@@ -102,13 +102,7 @@ async fn main() {
             let unicum = UnicumApi::new(username, password);
             serve(port, ip, AppState::new(pool, unicum)).await;
         }
-        Commands::Useradd { username } => {
-            let salt = config::password_salt().unwrap_or_else(|error| {
-                error!("{error}");
-                exit(2);
-            });
-            useradd(username, pool, &salt).await;
-        }
+        Commands::Useradd { username } => useradd(username, pool).await,
         Commands::Userdel { username } => userdel(username, pool).await,
     }
 }
@@ -149,9 +143,8 @@ pub async fn serve(port: u16, ip: Ipv4Addr, state: AppState) {
         }
     };
 
+    info!("Listening on {address}");
     if let Err(error) = axum::serve(listener, router(state)).await {
         error!("API server stopped: {error}");
     }
-
-    info!("Listening on {address}");
 }

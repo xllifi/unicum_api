@@ -4,8 +4,6 @@ x-common:
     UNICUM_API_POSTGRES_URL: "postgres://unicum_api:CHANGE_ME@postgres:5432/unicum_api"
     UNICUM_API_UNICUM_USERNAME: "CHANGE_ME"
     UNICUM_API_UNICUM_PASSWORD: "CHANGE_ME"
-    # Generate with: openssl rand -base64 32
-    UNICUM_API_SALT_B64: "CHANGE_ME"
   postgres: &postgres-environment
     POSTGRES_DB: "unicum_api"
     POSTGRES_USER: "unicum_api"

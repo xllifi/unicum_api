@@ -1,4 +1,4 @@
-use std::num::ParseIntError;
+use std::{num::ParseIntError, sync::LazyLock};
 
 use log::debug;
 use scraper::{ElementRef, Html, Selector};
@@ -14,17 +14,28 @@ use crate::{
     },
 };
 
-const TABLE_SELECTOR: &str = "table";
-
-const HEADER_ROW_SELECTOR: &str =
-    "tr:first-child > :is(td,th):not(:first-child, :last-child, :nth-last-child(2))";
-const HEADER_CELL_SELECTOR: &str =
-    "tr:not(:first-child, :last-child, :nth-last-child(2)) > :is(td, th):first-child";
-
-const NON_HEADER_ROW_SELECTOR: &str = //
-    "tr:not(:first-child, :last-child, :nth-last-child(2))";
-const NON_HEADER_CELL_SELECTOR: &str =
-    ":is(td, th):not(:first-child, :last-child, :nth-last-child(2))";
+static TABLE_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("table").expect("static selector should be valid"));
+static HEADER_ROW_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
+    Selector::parse(
+        "tr:first-child > :is(td,th):not(:first-child, :last-child, :nth-last-child(2))",
+    )
+    .expect("static selector should parse")
+});
+static HEADER_CELL_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
+    Selector::parse(
+        "tr:not(:first-child, :last-child, :nth-last-child(2)) > :is(td, th):first-child",
+    )
+    .expect("static selector should parse")
+});
+static NON_HEADER_ROW_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
+    Selector::parse("tr:not(:first-child, :last-child, :nth-last-child(2))")
+        .expect("static selector should be valid")
+});
+static NON_HEADER_CELL_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
+    Selector::parse(":is(td, th):not(:first-child, :last-child, :nth-last-child(2))")
+        .expect("static selector should be valid")
+});
 
 impl UnicumApi {
     /// Returns sales from `since` through `until`.
@@ -53,21 +64,19 @@ impl UnicumApi {
         );
 
         let bookmark = self.get_hex_machine_bookmark(machine_id).await?;
-        let url = SALES_ROUTE(bookmark);
-        let since = [
-            ("day", "1".into()),
-            ("month", (since.month as u8).to_string()),
-            ("year", since.year.to_string()),
-        ];
+        let url: String = SALES_ROUTE(bookmark);
         let mut results = Vec::new();
         for (month, year) in months_to_query {
-            let until = [
+            let req = [
+                // Since
+                ("day", "1".into()),
+                ("month", (month as u8).to_string()),
+                ("year", year.to_string()),
+                // Until
                 ("day1", month.length(year).to_string()),
                 ("month1", (month as u8).to_string()),
                 ("year1", year.to_string()),
             ];
-            let mut iter = since.clone().into_iter().chain(until);
-            let req: [(&str, String); 6] = std::array::from_fn(|_| iter.next().unwrap());
 
             let resp = self
                 .http_client
@@ -84,7 +93,11 @@ impl UnicumApi {
             let resp_html = resp.text().await?;
             let resp_json = parse_sales_report(&resp_html, month, year)?;
 
-            resp_json.into_iter().for_each(|e| results.push(e));
+            results.extend(
+                resp_json
+                    .into_iter()
+                    .filter(|e| e.date >= since && e.date <= until),
+            );
         }
 
         results.sort_by_key(|e| e.date);
@@ -130,10 +143,10 @@ fn parse_sales_report(
     year: i32,
 ) -> Result<MachineSales, ScraperError> {
     let html = Html::parse_document(document);
-    let table = html.select_first(TABLE_SELECTOR, "sales table")?;
+    let table = html.select_first(&TABLE_SELECTOR, "sales table")?;
 
     let dates_row: Vec<Date> = table
-        .select(&Selector::parse(HEADER_ROW_SELECTOR).expect("static selector should parse"))
+        .select(&HEADER_ROW_SELECTOR)
         .map(|el| parse_date_value(el.text_string(), month, year))
         .filter(|res| {
             // Remove all dates which are invalid - the HTML has days 1-31 regardless of month.
@@ -141,19 +154,16 @@ fn parse_sales_report(
         })
         .collect::<Result<_, _>>()?;
     let products_col: Vec<Product> = table
-        .select(&Selector::parse(HEADER_CELL_SELECTOR).expect("static selector should parse"))
+        .select(&HEADER_CELL_SELECTOR)
         .map(|el| parse_product_value(el.text_string()))
         .collect::<Result<_, _>>()?;
 
     let table: Vec<Vec<String>> = table
-        .select(&Selector::parse(NON_HEADER_ROW_SELECTOR).expect("static selector should be valid"))
+        .select(&NON_HEADER_ROW_SELECTOR)
         .map(|row| {
-            row.select(
-                &Selector::parse(NON_HEADER_CELL_SELECTOR)
-                    .expect("static selector should be valid"),
-            )
-            .map(|cell| cell.text_string())
-            .collect()
+            row.select(&NON_HEADER_CELL_SELECTOR)
+                .map(|cell| cell.text_string())
+                .collect()
         })
         .collect();
 
@@ -297,7 +307,7 @@ fn parse_sales_value(
 trait SelectFirst<'a> {
     fn select_first(
         &'a self,
-        selector: &str,
+        selector: &Selector,
         element: &str,
     ) -> Result<ElementRef<'a>, ScraperError>;
 }
@@ -305,10 +315,10 @@ trait SelectFirst<'a> {
 impl<'a> SelectFirst<'a> for Html {
     fn select_first(
         &'a self,
-        selector: &str,
+        selector: &Selector,
         element: &str,
     ) -> Result<ElementRef<'a>, ScraperError> {
-        self.select(&Selector::parse(selector).expect("static selector should be valid"))
+        self.select(selector)
             .next()
             .ok_or_else(|| ScraperError::MissingElement {
                 element: element.to_owned(),
@@ -319,10 +329,10 @@ impl<'a> SelectFirst<'a> for Html {
 impl<'a> SelectFirst<'a> for ElementRef<'_> {
     fn select_first(
         &'a self,
-        selector: &str,
+        selector: &Selector,
         element: &str,
     ) -> Result<ElementRef<'a>, ScraperError> {
-        self.select(&Selector::parse(selector).expect("static selector should be valid"))
+        self.select(selector)
             .next()
             .ok_or_else(|| ScraperError::MissingElement {
                 element: element.to_owned(),

@@ -2,7 +2,7 @@ use axum::http::StatusCode;
 use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
 
-use crate::{ApiError, AppState};
+use crate::{ApiError, AppState, auth::RequirePermissions, model::Permissions};
 use unicum_client::contracts::Contracts;
 use unicum_client::entities::{MachineId, MachineState};
 
@@ -33,6 +33,7 @@ pub struct SetStateRequest {
 }
 
 pub async fn set(
+    _auth: RequirePermissions<{ Permissions::STOCK_WRITE.bits() }>,
     State(state): State<AppState>,
     Json(request): Json<SetStateRequest>,
 ) -> Result<StatusCode, ApiError> {

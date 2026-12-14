@@ -6,7 +6,7 @@ use fern::{
 use log::LevelFilter;
 use time::macros::format_description;
 
-pub fn setup() -> Dispatch {
+pub fn setup(verbose: bool) -> Dispatch {
     let colors = ColoredLevelConfig::new()
         .debug(Color::BrightBlack)
         .info(Color::Green)
@@ -26,7 +26,7 @@ pub fn setup() -> Dispatch {
                 message
             ));
         })
-        .level(if cfg!(debug_assertions) {
+        .level(if verbose || cfg!(debug_assertions) {
             LevelFilter::Debug
         } else {
             LevelFilter::Info

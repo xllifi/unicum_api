@@ -5,7 +5,7 @@
 // m - collection ID
 // a - just has to be present (?). can be empty.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::LazyLock};
 
 use log::debug;
 use scraper::{Html, Selector};
@@ -16,13 +16,21 @@ use crate::outbound::scraper::{GetText, coordinate_to_row_and_col, parse_require
 use crate::outbound::upstream::SET_STATE_ROUTE;
 use crate::outbound::{ModuleError, RequestBuilderExt, ScraperError, UnicumApi};
 
+static ROW_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
+    Selector::parse("form > table tr:not(:first-child)").expect("static selector should be valid")
+});
+static COORDINATE_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("td:first-child").expect("static selector should be valid"));
+static INPUT_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("input").expect("static selector should be valid"));
+
 impl UnicumApi {
     pub(in crate::outbound) async fn set_state_upstream(
         &mut self,
         machine_id: MachineId,
         state: MachineState,
     ) -> Result<(), ModuleError> {
-        let result = self.get_enchasments_and_bm(machine_id, 1).await?;
+        let result = self.get_encashments_and_bm(machine_id, 1).await?;
 
         #[rustfmt::skip]
         let encashment_id = result.encashments.first()
@@ -47,22 +55,18 @@ impl UnicumApi {
 
                 let html = Html::parse_document(&resp_html);
 
-                let row_selector = Selector::parse("form > table tr:not(:first-child)").unwrap();
-                let coordinate_selector = Selector::parse("td:first-child").unwrap();
-                let input_selector = Selector::parse("input").unwrap();
-
                 let mut state_mapping: StateMapping = HashMap::new();
 
-                for row in html.select(&row_selector) {
+                for row in html.select(&ROW_SELECTOR) {
                     let coordinate = row
-                        .select(&coordinate_selector)
+                        .select(&COORDINATE_SELECTOR)
                         .next()
                         .map(|td| td.text_string())
                         .unwrap_or_default();
                     let (r, c) = coordinate_to_row_and_col(coordinate.trim())?;
 
                     let input =
-                        row.select(&input_selector)
+                        row.select(&INPUT_SELECTOR)
                             .next()
                             .ok_or(ScraperError::MissingElement {
                                 element: "input".into(),
@@ -108,6 +112,7 @@ impl UnicumApi {
             .send_checked()
             .await?;
         response.text().await?;
+        self.cache.invalidate_state_cache(&machine_id);
 
         Ok(())
     }

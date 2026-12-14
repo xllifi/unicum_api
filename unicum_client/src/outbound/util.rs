@@ -45,13 +45,10 @@ impl ResponseExt for Response {
                     cause: format!("The found header should include {TOKEN_COOKIE_PREFIX}"),
                 })?
                 + TOKEN_COOKIE_PREFIX.len();
-            let end_idx = val
-                .find(";")
-                .ok_or(ModuleError::ExtractTokenFromCookieError {
-                    cause: "response's `set-cookie` header is invalid - missing ';'".into(),
-                })?;
+            let rest = &val[start_idx..];
+            let token = rest.split(';').next().unwrap_or(rest);
 
-            Ok(val[start_idx..end_idx].to_string())
+            Ok(token.to_string())
         } else {
             Err(ModuleError::ExtractTokenFromCookieError {
                 cause: format!("Missing `set-cookie` with {TOKEN_COOKIE_PREFIX} cookie"),

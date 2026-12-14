@@ -19,7 +19,8 @@ impl UnicumApi {
             machineguid: machine_id.to_string(),
         };
         let token = self.get_token().await?;
-        debug!("Sending request {req:?} to {GET_MACHINE_ROUTE} with token {token}");
+        let token_prefix: String = token.chars().take(4).collect();
+        debug!("Sending request {req:?} to {GET_MACHINE_ROUTE} with token {token_prefix}...");
         let res = self
             .http_client
             .post(GET_MACHINE_ROUTE)

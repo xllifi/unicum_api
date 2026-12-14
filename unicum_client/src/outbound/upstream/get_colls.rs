@@ -1,18 +1,16 @@
-use base64::Engine;
-use log::trace;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 use crate::{
     entities::MachineId,
     outbound::{
-        ModuleError, RequestBuilderExt, ScraperError, UnicumApi, User,
+        ModuleError, RequestBuilderExt, UnicumApi, User,
         upstream::COLL_LIST_ROUTE,
     },
 };
 
 impl UnicumApi {
-    pub(crate) async fn get_enchasments_and_bm(
+    pub(crate) async fn get_encashments_and_bm(
         &mut self,
         machine_id: MachineId,
         count: u8,
@@ -34,13 +32,7 @@ impl UnicumApi {
 
         self.set_token(json.user.token);
 
-        trace!("Decoding machine bm from base64..");
-        let bytes = base64::prelude::BASE64_STANDARD
-            .decode(json.bookmark)
-            .map_err(|error| ScraperError::ParseError {
-                cause: format!("Invalid bookmark: {error}"),
-            })?;
-        let hex: String = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
+        let hex = Self::convert_machine_bookmark_to_hex(json.bookmark)?;
         Ok(EncashmentsAndBookmark {
             hex_bookmark: hex,
             encashments: json.encashments,
