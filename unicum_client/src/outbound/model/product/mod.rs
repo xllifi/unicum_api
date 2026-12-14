@@ -20,7 +20,7 @@ pub struct CommonProductFields {
     pub article_id: Option<u16>,
     #[serde(rename = "productID")]
     pub product_id: u64,
-    pub pid_default: bool,
+    pub pid_default: Option<bool>,
     pub selection: String,
     pub name: String,
     pub guid: Option<String>,
