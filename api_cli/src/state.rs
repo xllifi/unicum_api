@@ -3,7 +3,7 @@ use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
 
 use crate::{ApiError, AppState, auth::RequirePermissions, model::Permissions};
-use unicum_client::entities::{MachineId, MachineState};
+use unicum_client::entities::{MachineId, MachineState, MachineStateUpdate};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct GetStateRequest {
@@ -26,7 +26,7 @@ pub async fn get(
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SetStateRequest {
     pub machine_id: MachineId,
-    pub machine_state: MachineState,
+    pub machine_state: MachineStateUpdate,
 }
 
 pub async fn set(

@@ -5,6 +5,7 @@ use uuid::Uuid;
 pub type MachineId = Uuid;
 
 pub type MachineState = Vec<MachineStateEntry>;
+pub type MachineStateUpdate = Vec<MachineStateUpdateEntry>;
 pub type MachineSales = Vec<MachineSalesEntry>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,6 +37,13 @@ pub struct MachineStateEntry {
     pub price: f32,
 
     pub max: u64,
+    pub cur: i8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MachineStateUpdateEntry {
+    pub row: u8,
+    pub col: u8,
     pub cur: i8,
 }
 

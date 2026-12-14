@@ -16,7 +16,7 @@ pub trait Contracts: Send + Sync {
     async fn set_state(
         &self,
         machine_id: MachineId,
-        state: MachineState,
+        state: MachineStateUpdate,
     ) -> Result<(), ContractError>;
     async fn get_sales(
         &self,

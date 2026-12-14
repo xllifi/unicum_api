@@ -5,12 +5,15 @@
 // m - collection ID
 // a - just has to be present (?). can be empty.
 
-use std::{collections::HashMap, sync::LazyLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::LazyLock,
+};
 
 use log::debug;
 use scraper::{Html, Selector};
 
-use crate::entities::{MachineId, MachineState, MachineStateEntry};
+use crate::entities::{MachineId, MachineStateUpdate, MachineStateUpdateEntry};
 use crate::outbound::cache::StateMapping;
 use crate::outbound::scraper::{GetText, coordinate_to_row_and_col, parse_required_attr};
 use crate::outbound::upstream::SET_STATE_ROUTE;
@@ -63,8 +66,10 @@ impl UnicumApi {
     pub(in crate::outbound) async fn set_state_upstream(
         &self,
         machine_id: MachineId,
-        state: MachineState,
+        state: MachineStateUpdate,
     ) -> Result<(), ModuleError> {
+        reject_duplicate_slots(&state)?;
+
         let result = self.get_encashments_and_bm(machine_id, 1).await?;
 
         #[rustfmt::skip]
@@ -105,19 +110,28 @@ impl UnicumApi {
     }
 }
 
+fn reject_duplicate_slots(state: &[MachineStateUpdateEntry]) -> Result<(), ModuleError> {
+    let mut seen = HashSet::with_capacity(state.len());
+    for entry in state {
+        if !seen.insert((entry.row, entry.col)) {
+            return Err(ModuleError::InvalidInput {
+                cause: format!("Duplicate entry for row{} col{}", entry.row, entry.col),
+            });
+        }
+    }
+    Ok(())
+}
+
 fn build_state_form_request(
-    state: &[MachineStateEntry],
+    state: &[MachineStateUpdateEntry],
     mapping: &StateMapping,
 ) -> Result<HashMap<String, String>, ModuleError> {
     let mut req = HashMap::with_capacity(state.len() + 2);
     for entry in state {
         let mapped_to = mapping
-            .get(&(entry.product.row, entry.product.col))
+            .get(&(entry.row, entry.col))
             .ok_or_else(|| ModuleError::InvalidInput {
-                cause: format!(
-                    "Missing mapping for row{} col{}",
-                    entry.product.row, entry.product.col
-                ),
+                cause: format!("Missing mapping for row{} col{}", entry.row, entry.col),
             })?
             .clone();
         req.insert(mapped_to, entry.cur.to_string());
