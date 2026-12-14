@@ -46,7 +46,12 @@ impl IntoResponse for ApiError {
 
 impl From<ContractError> for ApiError {
     fn from(error: ContractError) -> Self {
-        log::error!("Unicum API error: {error:?}");
-        Self::Upstream
+        match error {
+            ContractError::InvalidInput { cause } => Self::bad_request(cause),
+            other => {
+                log::error!("Unicum API error: {other:?}");
+                Self::Upstream
+            }
+        }
     }
 }

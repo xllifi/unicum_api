@@ -33,6 +33,9 @@ pub(crate) enum ScraperError {
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ModuleError {
+    #[error("Invalid input: {cause}")]
+    InvalidInput { cause: String },
+
     #[error("Retry the login request")]
     RetryLogin,
 
@@ -52,6 +55,7 @@ pub(crate) enum ModuleError {
 impl From<ModuleError> for ContractError {
     fn from(error: ModuleError) -> Self {
         match error {
+            ModuleError::InvalidInput { cause } => Self::InvalidInput { cause },
             ModuleError::HttpStatus { status } => Self::Network {
                 cause: format!("Official API returned HTTP status {status}"),
             },

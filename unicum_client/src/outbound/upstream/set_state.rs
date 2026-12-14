@@ -113,13 +113,11 @@ fn build_state_form_request(
     for entry in state {
         let mapped_to = mapping
             .get(&(entry.product.row, entry.product.col))
-            .ok_or_else(|| {
-                ModuleError::Scraper(ScraperError::ParseError {
-                    cause: format!(
-                        "Missing mapping for row{} col{}",
-                        entry.product.row, entry.product.col
-                    ),
-                })
+            .ok_or_else(|| ModuleError::InvalidInput {
+                cause: format!(
+                    "Missing mapping for row{} col{}",
+                    entry.product.row, entry.product.col
+                ),
             })?
             .clone();
         req.insert(mapped_to, entry.cur.to_string());

@@ -44,8 +44,12 @@ impl UnicumApi {
         since: Date,
         until: Date,
     ) -> Result<MachineSales, ModuleError> {
-        validate_date(since)?;
-        validate_date(until)?;
+        validate_date(since).map_err(|err| ModuleError::InvalidInput {
+            cause: err.to_string(),
+        })?;
+        validate_date(until).map_err(|err| ModuleError::InvalidInput {
+            cause: err.to_string(),
+        })?;
 
         if until < since {
             return Ok(Vec::new());
