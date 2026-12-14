@@ -3,11 +3,10 @@ use std::fmt::Display;
 use bitflags::bitflags;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct User {
     pub username: String,
     pub password_hash: String,
-    #[sqlx(try_from = "i32")]
     pub permissions: Permissions,
 }
 

@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ApiError, AppState, auth::RequirePermissions, model::Permissions};
 use unicum_client::{
-    contracts::Contracts, entities::{Date, MachineId, MachineSales},
+    contracts::Contracts,
+    entities::{Date, MachineId, MachineSales},
 };
 
 #[derive(Debug, Serialize, Deserialize)]

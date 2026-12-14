@@ -10,7 +10,7 @@ use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use log::{error, info, warn};
 
 use crate::{
-    ApiError, database,
+    ApiError,
     model::{Permissions, User},
 };
 
@@ -82,7 +82,9 @@ pub async fn require_auth(
     next: Next,
 ) -> Result<Response, ApiError> {
     let (username, password) = decode_basic_credentials(&request)?;
-    let user = database::find_user(&state.database, &username)
+    let user = state
+        .database
+        .find_user(&username)
         .await
         .map_err(|error| {
             error!("Query for {username} failed: {error}");

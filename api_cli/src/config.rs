@@ -29,8 +29,8 @@ fn required_env(suffix: &str, description: &'static str) -> Result<String, Confi
         .map_err(|_| ConfigError::NotUnicode { name })
 }
 
-pub fn postgres_url() -> Result<String, ConfigError> {
-    required_env("POSTGRES_URL", "a Postgres URL")
+pub fn database_url() -> Result<String, ConfigError> {
+    required_env("DATABASE_URL", "a database URL")
 }
 
 pub fn unicum_username() -> Result<String, ConfigError> {

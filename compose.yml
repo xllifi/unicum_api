@@ -1,7 +1,7 @@
 # Edit these values before starting the stack.
 x-common:
   api: &api-environment
-    UNICUM_API_POSTGRES_URL: "postgres://unicum_api:CHANGE_ME@postgres:5432/unicum_api"
+    UNICUM_API_DATABASE_URL: "postgres://unicum_api:CHANGE_ME@postgres:5432/unicum_api"
     UNICUM_API_UNICUM_USERNAME: "CHANGE_ME"
     UNICUM_API_UNICUM_PASSWORD: "CHANGE_ME"
   postgres: &postgres-environment

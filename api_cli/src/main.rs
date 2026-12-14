@@ -1,17 +1,16 @@
 use std::{net::Ipv4Addr, process::exit, sync::Arc};
 
-use crate::auth::{request_logger, require_auth};
+use crate::{auth::{request_logger, require_auth}, users::{add_user, del_user}};
 use axum::{
     Router, middleware,
     routing::{get, post},
 };
-use sqlx::PgPool;
 use tokio::sync::Mutex;
 
 use clap::{Parser, Subcommand};
 use log::{error, info};
 
-use crate::users::{useradd, userdel};
+use crate::database::Database;
 use unicum_client::outbound::UnicumApi;
 
 mod auth;
@@ -77,12 +76,12 @@ async fn main() {
         }
     }
 
-    let postgres_url = config::postgres_url().unwrap_or_else(|error| {
+    let database_url = config::database_url().unwrap_or_else(|error| {
         error!("{error}");
         exit(2);
     });
-    let pool = match database::connect(&postgres_url).await {
-        Ok(pool) => pool,
+    let database = match Database::connect(&database_url).await {
+        Ok(database) => database,
         Err(error) => {
             error!("Failed to initialize database: {error}");
             exit(2);
@@ -100,21 +99,21 @@ async fn main() {
                 exit(2);
             });
             let unicum = UnicumApi::new(username, password);
-            serve(port, ip, AppState::new(pool, unicum)).await;
+            serve(port, ip, AppState::new(database, unicum)).await;
         }
-        Commands::Useradd { username } => useradd(username, pool).await,
-        Commands::Userdel { username } => userdel(username, pool).await,
+        Commands::Useradd { username } => add_user(&database, username).await,
+        Commands::Userdel { username } => del_user(&database, username).await,
     }
 }
 
 #[derive(Clone)]
 pub struct AppState {
-    pub database: PgPool,
+    pub database: Database,
     pub unicum: Arc<Mutex<UnicumApi>>,
 }
 
 impl AppState {
-    pub fn new(database: PgPool, unicum: UnicumApi) -> Self {
+    pub fn new(database: Database, unicum: UnicumApi) -> Self {
         Self {
             database,
             unicum: Arc::new(Mutex::new(unicum)),

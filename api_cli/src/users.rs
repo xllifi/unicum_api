@@ -6,52 +6,18 @@ use argon2::{
 };
 use inquire::{Confirm, MultiSelect, Text};
 use log::{error, info, warn};
-use sqlx::PgPool;
 
-use crate::{database, model::Permissions};
+use super::Database;
+use crate::model::{Permissions, User};
 
-fn hash_password(password: &str) -> Result<String, String> {
-    let salt = SaltString::generate(&mut OsRng);
-
-    Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
-        .map(|hash| hash.to_string())
-        .map_err(|error| error.to_string())
-}
-
-fn prompt_username(username: Option<String>) -> String {
-    username.unwrap_or_else(|| {
+pub async fn add_user(database: &Database, username: Option<String>) {
+    let username = username.unwrap_or_else(|| {
         Text::new("Username").prompt().unwrap_or_else(|error| {
             error!("Failed to read username: {error}");
             exit(2);
         })
-    })
-}
-
-fn prompt_permissions(existing: Option<Permissions>) -> Permissions {
-    let selected = MultiSelect::new("Permissions", Permissions::all().iter().collect())
-        .prompt_skippable()
-        .unwrap_or_else(|error| {
-            error!("Failed to read permissions: {error}");
-            exit(2);
-        });
-
-    match selected {
-        Some(values) => values
-            .into_iter()
-            .fold(Permissions::empty(), |permissions, value| {
-                permissions | value
-            }),
-        None => existing.unwrap_or_else(|| {
-            error!("Please select some permissions.");
-            exit(2);
-        }),
-    }
-}
-
-pub async fn useradd(username: Option<String>, pool: PgPool) {
-    let username = prompt_username(username);
-    let existing = match database::find_user(&pool, &username).await {
+    });
+    let existing = match self.find_user(&username).await {
         Ok(user) => user,
         Err(error) => {
             error!("Failed to look up user {username}: {error}");
@@ -83,7 +49,25 @@ pub async fn useradd(username: Option<String>, pool: PgPool) {
             }),
     };
 
-    let permissions = prompt_permissions(existing.as_ref().map(|user| user.permissions));
+    let permissions = {
+        let selected = MultiSelect::new("Permissions", Permissions::all().iter().collect())
+            .prompt_skippable()
+            .unwrap_or_else(|error| {
+                error!("Failed to read permissions: {error}");
+                exit(2);
+            });
+
+        match selected {
+            Some(values) => values
+                .into_iter()
+                .fold(Permissions::empty(), |permissions, value| {
+                    permissions | value
+                }),
+            None => existing
+                .map(|user| user.permissions)
+                .unwrap_or(Permissions::empty()),
+        }
+    };
     let confirmed = Confirm::new("Confirm user creation with the above settings")
         .prompt()
         .unwrap_or_else(|error| {
@@ -96,25 +80,18 @@ pub async fn useradd(username: Option<String>, pool: PgPool) {
         return;
     }
 
-    match sqlx::query(
-        "INSERT INTO users (username, password_hash, permissions)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (username) DO UPDATE
-         SET password_hash = EXCLUDED.password_hash,
-             permissions = EXCLUDED.permissions",
-    )
-    .bind(&username)
-    .bind(password_hash)
-    .bind(i32::from(permissions))
-    .execute(&pool)
-    .await
-    {
+    let user = User {
+        username,
+        password_hash,
+        permissions,
+    };
+    match self.upsert_user(&user).await {
         Ok(_) => info!("User added successfully!"),
         Err(error) => error!("Failed to add user: {error}"),
     }
 }
 
-pub async fn userdel(username: Option<String>, pool: PgPool) {
+pub async fn del_user(database: &Database, username: Option<String>) {
     let username = prompt_username(username);
     let confirmed = Confirm::new("Are you sure you want to delete the user?")
         .prompt()
@@ -128,13 +105,18 @@ pub async fn userdel(username: Option<String>, pool: PgPool) {
         return;
     }
 
-    match sqlx::query("DELETE FROM users WHERE username = $1")
-        .bind(&username)
-        .execute(&pool)
-        .await
-    {
-        Ok(result) if result.rows_affected() == 0 => warn!("User {username} does not exist."),
-        Ok(_) => info!("User deleted successfully!"),
+    match self.delete_user(&username).await {
+        Ok(false) => warn!("User {username} does not exist."),
+        Ok(true) => info!("User deleted successfully!"),
         Err(error) => error!("Failed to delete user: {error}"),
     }
+}
+
+fn hash_password(password: &str) -> Result<String, String> {
+    let salt = SaltString::generate(&mut OsRng);
+
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|hash| hash.to_string())
+        .map_err(|error| error.to_string())
 }
