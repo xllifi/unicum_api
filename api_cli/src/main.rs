@@ -14,7 +14,7 @@ use log::{error, info};
 use tokio::sync::Semaphore;
 
 use crate::database::Database;
-use unicum_client::outbound::UnicumApi;
+use unicum_client::{contracts::Contracts, outbound::UnicumApi};
 
 mod auth;
 mod config;
@@ -102,7 +102,7 @@ async fn main() {
                 exit(2);
             });
             let unicum = UnicumApi::new(username, password);
-            serve(port, ip, AppState::new(database, unicum)).await;
+            serve(port, ip, AppState::new(database, Arc::new(unicum))).await;
         }
         Commands::Useradd { username } => add_user(&database, username).await,
         Commands::Userdel { username } => del_user(&database, username).await,
@@ -112,12 +112,12 @@ async fn main() {
 #[derive(Clone)]
 pub struct AppState {
     pub database: Database,
-    pub unicum: UnicumApi,
+    pub unicum: Arc<dyn Contracts>,
     pub password_checks: Arc<Semaphore>,
 }
 
 impl AppState {
-    pub fn new(database: Database, unicum: UnicumApi) -> Self {
+    pub fn new(database: Database, unicum: Arc<dyn Contracts>) -> Self {
         let max_concurrent_checks = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(1);

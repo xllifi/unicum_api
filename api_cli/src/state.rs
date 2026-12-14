@@ -3,7 +3,6 @@ use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
 
 use crate::{ApiError, AppState, auth::RequirePermissions, model::Permissions};
-use unicum_client::contracts::Contracts;
 use unicum_client::entities::{MachineId, MachineState};
 
 #[derive(Debug, Serialize, Deserialize)]

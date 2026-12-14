@@ -2,10 +2,7 @@ use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
 
 use crate::{ApiError, AppState, auth::RequirePermissions, model::Permissions};
-use unicum_client::{
-    contracts::Contracts,
-    entities::{Date, MachineId, MachineSales},
-};
+use unicum_client::entities::{Date, MachineId, MachineSales};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct GetSalesRequest {

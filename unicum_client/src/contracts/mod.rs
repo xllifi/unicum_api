@@ -6,7 +6,7 @@ pub use error::ContractError;
 use super::entities::*;
 
 #[async_trait]
-pub trait Contracts {
+pub trait Contracts: Send + Sync {
     async fn get_machines(&self, cache: bool) -> Result<Vec<Machine>, ContractError>;
     async fn get_state(
         &self,
