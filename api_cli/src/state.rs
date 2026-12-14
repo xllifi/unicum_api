@@ -1,43 +1,40 @@
 use axum::http::StatusCode;
-use axum::{Json, extract::State};
+use axum::{
+    Json,
+    extract::{Path, Query, State},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{ApiError, AppState, auth::RequirePermissions, model::Permissions};
 use unicum_client::entities::{MachineId, MachineState, MachineStateUpdate};
 
+fn default_use_cache() -> bool {
+    true
+}
+
 #[derive(Debug, Serialize, Deserialize)]
-pub struct GetStateRequest {
-    pub machine_id: MachineId,
+pub struct GetStateQuery {
+    #[serde(default = "default_use_cache")]
     pub use_cache: bool,
 }
 
 pub async fn get(
     State(state): State<AppState>,
-    Json(request): Json<GetStateRequest>,
+    Path(machine_id): Path<MachineId>,
+    Query(query): Query<GetStateQuery>,
 ) -> Result<Json<MachineState>, ApiError> {
-    let machine_state = state
-        .unicum
-        .get_state(request.machine_id, request.use_cache)
-        .await?;
+    let machine_state = state.unicum.get_state(machine_id, query.use_cache).await?;
 
     Ok(Json(machine_state))
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct SetStateRequest {
-    pub machine_id: MachineId,
-    pub machine_state: MachineStateUpdate,
 }
 
 pub async fn set(
     _auth: RequirePermissions<{ Permissions::STOCK_WRITE.bits() }>,
     State(state): State<AppState>,
-    Json(request): Json<SetStateRequest>,
+    Path(machine_id): Path<MachineId>,
+    Json(machine_state): Json<MachineStateUpdate>,
 ) -> Result<StatusCode, ApiError> {
-    state
-        .unicum
-        .set_state(request.machine_id, request.machine_state)
-        .await?;
+    state.unicum.set_state(machine_id, machine_state).await?;
 
     Ok(StatusCode::NO_CONTENT)
 }

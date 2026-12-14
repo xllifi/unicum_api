@@ -1,29 +1,27 @@
-use axum::{Json, extract::State};
+use axum::{
+    Json,
+    extract::{Query, State},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{ApiError, AppState};
 use unicum_client::entities::Machine;
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct GetMachinesRequest {
-    pub use_cache: bool,
+fn default_use_cache() -> bool {
+    true
 }
-impl Default for GetMachinesRequest {
-    fn default() -> Self {
-        Self { use_cache: true }
-    }
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct GetMachinesQuery {
+    #[serde(default = "default_use_cache")]
+    pub use_cache: bool,
 }
 
 pub async fn get(
     State(state): State<AppState>,
-    request: Option<Json<GetMachinesRequest>>,
+    Query(query): Query<GetMachinesQuery>,
 ) -> Result<Json<Vec<Machine>>, ApiError> {
-    let request = if let Some(Json(request)) = request {
-        request
-    } else {
-        GetMachinesRequest::default()
-    };
-    let machines = state.unicum.get_machines(request.use_cache).await?;
+    let machines = state.unicum.get_machines(query.use_cache).await?;
 
     Ok(Json(machines))
 }

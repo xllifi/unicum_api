@@ -6,7 +6,7 @@ use crate::{
 };
 use axum::{
     Router, middleware,
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 
 use clap::{Parser, Subcommand};
@@ -131,11 +131,11 @@ impl AppState {
 
 pub fn router(state: AppState) -> Router {
     Router::new()
-        .route("/get_sales", post(sales::get))
-        .route("/set_state", post(state::set))
+        .route("/machines/{id}/sales", post(sales::get))
+        .route("/machines/{id}/state", patch(state::set))
         .layer(middleware::from_fn_with_state(state.clone(), require_auth))
-        .route("/get_machines", get(machines::get).post(machines::get))
-        .route("/get_state", post(state::get))
+        .route("/machines/{id}/state", get(state::get))
+        .route("/machines", get(machines::get))
         .layer(middleware::from_fn(request_logger))
         .with_state(state)
 }
