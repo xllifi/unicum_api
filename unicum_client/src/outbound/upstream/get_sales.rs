@@ -261,10 +261,10 @@ fn parse_sales_value(
     value: &str,
     date: &Date,
     product: &Product,
-) -> Result<Vec<MachineSalesEntry>, ScraperError> {
+) -> Result<Option<MachineSalesEntry>, ScraperError> {
     if value.is_empty() {
         // No sales for this day
-        return Ok(Vec::new());
+        return Ok(None);
     }
 
     let (count, total_price) =
@@ -300,12 +300,12 @@ fn parse_sales_value(
                 cause: format!("unparseable total price: {error}"),
             })?;
 
-    let sale = MachineSalesEntry {
+    Ok(Some(MachineSalesEntry {
         date: *date,
         product: product.clone(),
-        price: total_price / count as f32,
-    };
-    Ok(vec![sale; count as usize])
+        count,
+        total_price,
+    }))
 }
 
 trait SelectFirst<'a> {
@@ -440,7 +440,7 @@ mod tests {
             let sales = super::super::parse_sales_report(&html, Month::February, 2024)
                 .expect("report should parse");
             // Then
-            assert_eq!(58, sales.len());
+            assert_eq!(29, sales.len());
             assert_eq!(
                 Date {
                     day: 29,
@@ -449,7 +449,11 @@ mod tests {
                 },
                 sales.last().unwrap().date
             );
-            assert!(sales.iter().all(|sale| sale.price == 5.0));
+            assert!(
+                sales
+                    .iter()
+                    .all(|sale| sale.count == 2 && sale.total_price == 10.0)
+            );
         }
     }
 }

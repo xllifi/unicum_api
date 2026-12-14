@@ -51,8 +51,10 @@ pub struct MachineStateUpdateEntry {
 pub struct MachineSalesEntry {
     pub date: Date,
     pub product: Product,
-    /// Product's price at the time of sale
-    pub price: f32,
+    /// Number of units sold
+    pub count: u32,
+    /// Combined price of all units sold
+    pub total_price: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
