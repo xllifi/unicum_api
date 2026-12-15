@@ -8,6 +8,13 @@ pub type MachineState = Vec<MachineStateEntry>;
 pub type MachineStateUpdate = Vec<MachineStateUpdateEntry>;
 pub type MachineSales = Vec<MachineSalesEntry>;
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum EncashmentTarget {
+    Previous { id: String, encashed_at: i64 },
+    Next,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Machine {
     pub guid: Uuid,

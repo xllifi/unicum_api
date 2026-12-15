@@ -1,4 +1,3 @@
-use axum::http::StatusCode;
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -6,7 +5,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::{ApiError, AppState, auth::RequirePermissions, model::Permissions};
-use unicum_client::entities::{MachineId, MachineState, MachineStateUpdate};
+use unicum_client::entities::{EncashmentTarget, MachineId, MachineState, MachineStateUpdate};
 
 fn default_use_cache() -> bool {
     true
@@ -33,8 +32,8 @@ pub async fn set(
     State(state): State<AppState>,
     Path(machine_id): Path<MachineId>,
     Json(machine_state): Json<MachineStateUpdate>,
-) -> Result<StatusCode, ApiError> {
-    state.unicum.set_state(machine_id, machine_state).await?;
+) -> Result<Json<EncashmentTarget>, ApiError> {
+    let target = state.unicum.set_state(machine_id, machine_state).await?;
 
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(target))
 }

@@ -17,7 +17,7 @@ pub trait Contracts: Send + Sync {
         &self,
         machine_id: MachineId,
         state: MachineStateUpdate,
-    ) -> Result<(), ContractError>;
+    ) -> Result<EncashmentTarget, ContractError>;
     async fn get_sales(
         &self,
         machine_id: MachineId,

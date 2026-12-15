@@ -13,7 +13,9 @@ pub(crate) use model::User;
 
 use crate::{
     contracts::{ContractError, Contracts},
-    entities::{Date, Machine, MachineId, MachineSales, MachineState, MachineStateUpdate},
+    entities::{
+        Date, EncashmentTarget, Machine, MachineId, MachineSales, MachineState, MachineStateUpdate,
+    },
     outbound::cache::UnicumApiCache,
 };
 use tokio::time::{Duration as TokioDuration, sleep};
@@ -150,7 +152,7 @@ impl Contracts for UnicumApi {
         &self,
         machine_id: MachineId,
         state: MachineStateUpdate,
-    ) -> Result<(), ContractError> {
+    ) -> Result<EncashmentTarget, ContractError> {
         self.set_state_upstream(machine_id, state)
             .await
             .map_err(Into::into)

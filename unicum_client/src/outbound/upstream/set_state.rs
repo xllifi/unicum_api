@@ -12,12 +12,16 @@ use std::{
 
 use log::debug;
 use scraper::{Html, Selector};
+use time::{Duration, OffsetDateTime};
 
-use crate::entities::{MachineId, MachineStateUpdate, MachineStateUpdateEntry};
+use crate::entities::{EncashmentTarget, MachineId, MachineStateUpdate, MachineStateUpdateEntry};
 use crate::outbound::cache::StateMapping;
 use crate::outbound::scraper::{GetText, coordinate_to_row_and_col, parse_required_attr};
-use crate::outbound::upstream::SET_STATE_ROUTE;
+use crate::outbound::upstream::{SET_STATE_ROUTE, get_colls::Encashment};
 use crate::outbound::{ModuleError, ScraperError, UnicumApi};
+
+const RECENT_ENCASHMENT_WINDOW: Duration = Duration::minutes(10);
+const NEXT_ENCASHMENT_ID: &str = "T";
 
 static ROW_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
     Selector::parse("form > table tr:not(:first-child)").expect("static selector should be valid")
@@ -67,17 +71,15 @@ impl UnicumApi {
         &self,
         machine_id: MachineId,
         state: MachineStateUpdate,
-    ) -> Result<(), ModuleError> {
+    ) -> Result<EncashmentTarget, ModuleError> {
         reject_duplicate_slots(&state)?;
 
         let result = self.get_encashments_and_bm(machine_id, 1).await?;
-
-        #[rustfmt::skip]
-        let encashment_id = result.encashments.first()
-            .ok_or(ScraperError::MissingElement {
-                element: "encashment".into(),
-            })?
-            .id.clone();
+        let target = choose_encashment(&result.encashments, OffsetDateTime::now_utc());
+        let encashment_id = match &target {
+            EncashmentTarget::Previous { id, .. } => id.clone(),
+            EncashmentTarget::Next => NEXT_ENCASHMENT_ID.to_owned(),
+        };
 
         let url = SET_STATE_ROUTE(result.hex_bookmark.clone());
 
@@ -106,8 +108,23 @@ impl UnicumApi {
         response.text().await?;
         self.cache.invalidate_state_cache(&machine_id);
 
-        Ok(())
+        Ok(target)
     }
+}
+
+fn choose_encashment(encashments: &[Encashment], now: OffsetDateTime) -> EncashmentTarget {
+    if let Some(latest) = encashments.first()
+        && latest.closed == Some(false)
+        && let Some(start_time) = latest.start_time
+        && now - start_time <= RECENT_ENCASHMENT_WINDOW
+    {
+        return EncashmentTarget::Previous {
+            id: latest.id.clone(),
+            encashed_at: start_time.unix_timestamp(),
+        };
+    }
+
+    EncashmentTarget::Next
 }
 
 fn reject_duplicate_slots(state: &[MachineStateUpdateEntry]) -> Result<(), ModuleError> {

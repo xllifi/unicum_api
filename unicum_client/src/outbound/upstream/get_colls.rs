@@ -54,8 +54,10 @@ struct CollListResponse {
 pub struct Encashment {
     #[serde(rename = "collection")]
     pub id: String,
-    #[serde(rename = "startstime", with = "time::serde::rfc3339")]
-    pub start_time: OffsetDateTime,
+    #[serde(rename = "startstime", default, with = "time::serde::rfc3339::option")]
+    pub start_time: Option<OffsetDateTime>,
+    #[serde(default)]
+    pub closed: Option<bool>,
 }
 
 pub struct EncashmentsAndBookmark {
