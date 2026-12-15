@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct User {
     pub username: String,
-    pub password_hash: String,
+    pub token_hash: String,
     pub permissions: Permissions,
 }
 

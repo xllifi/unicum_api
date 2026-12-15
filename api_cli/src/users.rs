@@ -1,11 +1,20 @@
 use std::process::exit;
 
-use argon2::{Argon2, PasswordHasher};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use image::Luma;
 use inquire::{Confirm, MultiSelect, Text};
 use log::{error, info, warn};
+use qrcode::{QrCode, render::unicode};
+use url::Url;
 
 use super::Database;
-use crate::model::{Permissions, User};
+use crate::{
+    auth::hash_token,
+    model::{Permissions, User},
+};
+
+const TOKEN_BYTES: usize = 32;
+const QR_MODULE_SIZE: u32 = 8;
 
 fn prompt_username(username: Option<String>) -> String {
     username.unwrap_or_else(|| {
@@ -14,6 +23,83 @@ fn prompt_username(username: Option<String>) -> String {
             exit(2);
         })
     })
+}
+
+fn generate_token() -> Result<String, getrandom::Error> {
+    let mut bytes = [0u8; TOKEN_BYTES];
+    getrandom::fill(&mut bytes)?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+
+fn build_auth_uri(base_url: &str, token: &str) -> Result<String, url::ParseError> {
+    let uri = Url::parse_with_params("uapi://auth", &[("url", base_url), ("token", token)])?;
+    Ok(uri.into())
+}
+
+fn save_qr_png(code: &QrCode, path: &str) -> Result<(), image::ImageError> {
+    code.render::<Luma<u8>>()
+        .quiet_zone(true)
+        .module_dimensions(QR_MODULE_SIZE, QR_MODULE_SIZE)
+        .build()
+        .save(path)
+}
+
+fn output_new_token(username: &str, token: &str) {
+    println!("Token: {token}");
+
+    let base_url = Text::new("Base URL (press ESC to skip QR)")
+        .prompt_skippable()
+        .unwrap_or_else(|error| {
+            error!("Failed to read base URL: {error}");
+            exit(2);
+        });
+
+    let Some(base_url) = base_url.map(|value| value.trim().to_owned()) else {
+        return;
+    };
+    if base_url.is_empty() {
+        return;
+    }
+
+    let uri = match build_auth_uri(&base_url, token) {
+        Ok(uri) => uri,
+        Err(error) => {
+            error!("Failed to build auth URI: {error}");
+            return;
+        }
+    };
+
+    let code = match QrCode::new(uri.as_bytes()) {
+        Ok(code) => code,
+        Err(error) => {
+            error!("Failed to generate QR code: {error}");
+            return;
+        }
+    };
+
+    let terminal_qr = code
+        .render::<unicode::Dense1x2>()
+        .quiet_zone(true)
+        .build();
+    println!("\n{terminal_qr}\n");
+
+    let default_path = format!("{username}.png");
+    let output_path = Text::new("QR PNG output path (press ESC to skip)")
+        .with_default(&default_path)
+        .prompt_skippable()
+        .unwrap_or_else(|error| {
+            error!("Failed to read output path: {error}");
+            exit(2);
+        });
+
+    if let Some(path) = output_path.map(|value| value.trim().to_owned())
+        && !path.is_empty()
+    {
+        match save_qr_png(&code, &path) {
+            Ok(()) => info!("Saved QR code to {path}"),
+            Err(error) => error!("Failed to save QR code to {path}: {error}"),
+        }
+    }
 }
 
 pub async fn add_user(database: &Database, username: Option<String>) {
@@ -27,28 +113,8 @@ pub async fn add_user(database: &Database, username: Option<String>) {
     };
 
     if existing.is_some() {
-        warn!("User exists; updating it. Press ESC to keep each existing value.");
+        warn!("User exists; updating permissions. Press ESC to keep existing permissions.");
     }
-
-    let password = Text::new("Password")
-        .prompt_skippable()
-        .unwrap_or_else(|error| {
-            error!("Failed to read password: {error}");
-            exit(2);
-        });
-    let password_hash = match password {
-        Some(password) => hash_password(&password).unwrap_or_else(|error| {
-            error!("Failed to hash password: {error}");
-            exit(2);
-        }),
-        None => existing
-            .as_ref()
-            .map(|user| user.password_hash.clone())
-            .unwrap_or_else(|| {
-                error!("Please provide a password.");
-                exit(2);
-            }),
-    };
 
     let permissions = {
         let selected = MultiSelect::new("Permissions", Permissions::all().iter().collect())
@@ -65,10 +131,12 @@ pub async fn add_user(database: &Database, username: Option<String>) {
                     permissions | value
                 }),
             None => existing
+                .as_ref()
                 .map(|user| user.permissions)
                 .unwrap_or(Permissions::empty()),
         }
     };
+
     let confirmed = Confirm::new("Confirm user creation with the above settings")
         .prompt()
         .unwrap_or_else(|error| {
@@ -81,14 +149,33 @@ pub async fn add_user(database: &Database, username: Option<String>) {
         return;
     }
 
+    let (token_hash, generated_token) = match existing {
+        Some(existing_user) => (existing_user.token_hash, None),
+        None => {
+            let token = generate_token().unwrap_or_else(|error| {
+                error!("Failed to generate token: {error}");
+                exit(2);
+            });
+            let hash = hash_token(&token);
+            (hash, Some(token))
+        }
+    };
+
     let user = User {
-        username,
-        password_hash,
+        username: username.clone(),
+        token_hash,
         permissions,
     };
     match database.upsert_user(&user).await {
-        Ok(_) => info!("User added successfully!"),
-        Err(error) => error!("Failed to add user: {error}"),
+        Ok(_) => {
+            if let Some(token) = generated_token {
+                info!("User added successfully!");
+                output_new_token(&username, &token);
+            } else {
+                info!("User updated successfully!");
+            }
+        }
+        Err(error) => error!("Failed to save user: {error}"),
     }
 }
 
@@ -111,11 +198,4 @@ pub async fn del_user(database: &Database, username: Option<String>) {
         Ok(true) => info!("User deleted successfully!"),
         Err(error) => error!("Failed to delete user: {error}"),
     }
-}
-
-fn hash_password(password: &str) -> Result<String, String> {
-    Argon2::default()
-        .hash_password(password.as_bytes())
-        .map(|hash| hash.to_string())
-        .map_err(|error| error.to_string())
 }

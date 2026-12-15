@@ -11,7 +11,6 @@ use axum::{
 
 use clap::{Parser, Subcommand};
 use log::{error, info};
-use tokio::sync::Semaphore;
 
 use crate::database::Database;
 use unicum_client::{contracts::Contracts, outbound::UnicumApi};
@@ -113,19 +112,11 @@ async fn main() {
 pub struct AppState {
     pub database: Database,
     pub unicum: Arc<dyn Contracts>,
-    pub password_checks: Arc<Semaphore>,
 }
 
 impl AppState {
     pub fn new(database: Database, unicum: Arc<dyn Contracts>) -> Self {
-        let max_concurrent_checks = std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(1);
-        Self {
-            database,
-            unicum,
-            password_checks: Arc::new(Semaphore::new(max_concurrent_checks)),
-        }
+        Self { database, unicum }
     }
 }
 

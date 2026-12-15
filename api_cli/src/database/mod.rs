@@ -43,6 +43,15 @@ impl Database {
         }
     }
 
+    pub async fn find_user_by_token_hash(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<User>, DatabaseError> {
+        match self {
+            Self::Postgres(db) => db.find_user_by_token_hash(token_hash).await,
+        }
+    }
+
     pub async fn upsert_user(&self, user: &User) -> Result<(), DatabaseError> {
         match self {
             Self::Postgres(db) => db.upsert_user(user).await,

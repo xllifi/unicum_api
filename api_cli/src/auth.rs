@@ -1,4 +1,5 @@
-use argon2::{Argon2, PasswordHash, PasswordVerifier};
+use std::fmt::Write;
+
 use axum::http::header;
 use axum::{
     extract::{FromRequestParts, Request, State},
@@ -6,25 +7,26 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use log::{error, info, warn};
+use sha2::{Digest, Sha256};
 
 use crate::{
     ApiError,
     model::{Permissions, User},
 };
 
-const BASIC_PREFIX: &str = "Basic ";
+const BEARER_PREFIX: &str = "Bearer ";
 
-fn verify_password(password: &str, encoded_hash: &str) -> Result<(), String> {
-    let hash = PasswordHash::new(encoded_hash).map_err(|error| error.to_string())?;
-
-    Argon2::default()
-        .verify_password(password.as_bytes(), &hash)
-        .map_err(|error| error.to_string())
+pub fn hash_token(token: &str) -> String {
+    let digest = Sha256::digest(token.as_bytes());
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
 }
 
-fn decode_basic_credentials(request: &Request) -> Result<(String, String), ApiError> {
+fn extract_bearer_token(request: &Request) -> Result<&str, ApiError> {
     let header = request
         .headers()
         .get(header::AUTHORIZATION)
@@ -32,25 +34,17 @@ fn decode_basic_credentials(request: &Request) -> Result<(String, String), ApiEr
         .to_str()
         .map_err(|_| ApiError::bad_request("invalid authorization header"))?;
 
-    let encoded = header
-        .strip_prefix(BASIC_PREFIX)
+    let token = header
+        .strip_prefix(BEARER_PREFIX)
         .ok_or(ApiError::bad_request(
-            "authorization must use Basic authentication",
+            "authorization must use Bearer authentication",
         ))?;
-    let decoded = BASE64.decode(encoded).map_err(|error| {
-        error!("Failed to decode authorization header: {error}");
-        ApiError::bad_request("invalid base64 credentials")
-    })?;
-    let credentials = String::from_utf8(decoded).map_err(|error| {
-        error!("Authorization header is not UTF-8: {error}");
-        ApiError::bad_request("credentials are not valid UTF-8")
-    })?;
-    let (username, password) = credentials.split_once(':').ok_or_else(|| {
-        error!("Authorization header does not contain a username/password separator");
-        ApiError::bad_request("credentials must contain a username and password")
-    })?;
 
-    Ok((username.to_owned(), password.to_owned()))
+    if token.is_empty() {
+        return Err(ApiError::bad_request("bearer token must not be empty"));
+    }
+
+    Ok(token)
 }
 
 pub struct RequirePermissions<const REQUIRED_BITS: u32>;
@@ -81,45 +75,20 @@ pub async fn require_auth(
     mut request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
-    let (username, password) = decode_basic_credentials(&request)?;
+    let token = extract_bearer_token(&request)?;
+    let token_hash = hash_token(token);
     let user = state
         .database
-        .find_user(&username)
+        .find_user_by_token_hash(&token_hash)
         .await
         .map_err(|error| {
-            error!("Query for {username} failed: {error}");
+            error!("Token lookup failed: {error}");
             ApiError::Internal
         })?
         .ok_or_else(|| {
-            warn!("Authentication failed for unknown user {username}");
+            warn!("Authentication failed for unknown token");
             ApiError::Unauthorized
         })?;
-
-    let permit = state
-        .password_checks
-        .clone()
-        .acquire_owned()
-        .await
-        .map_err(|error| {
-            error!("Password check semaphore closed: {error}");
-            ApiError::Internal
-        })?;
-    let password_hash = user.password_hash.clone();
-    let verification = tokio::task::spawn_blocking(move || {
-        let result = verify_password(&password, &password_hash);
-        drop(permit);
-        result
-    })
-    .await
-    .map_err(|error| {
-        error!("Password verification task failed: {error}");
-        ApiError::Internal
-    })?;
-
-    if verification.is_err() {
-        warn!("Authentication failed for user {username}");
-        return Err(ApiError::Unauthorized);
-    }
 
     request.extensions_mut().insert(user);
     Ok(next.run(request).await)
@@ -132,15 +101,14 @@ pub async fn request_logger(request: Request, next: Next) -> Response {
 
 #[cfg(test)]
 mod tests {
-    mod decode_basic_credentials {
+    mod extract_bearer_token {
         use axum::{
             body::Body,
             extract::Request,
             http::{HeaderValue, header::AUTHORIZATION},
         };
-        use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 
-        use crate::{ApiError, auth::decode_basic_credentials};
+        use crate::{ApiError, auth::extract_bearer_token};
 
         fn request_with_authorization(value: &str) -> Request {
             Request::builder()
@@ -150,39 +118,18 @@ mod tests {
         }
 
         #[test]
-        fn path_ok_basic_credentials() {
+        fn path_ok_bearer_token() {
             // Given
-            let encoded = BASE64.encode("alice:correct horse battery staple");
-            let request = request_with_authorization(&format!("Basic {encoded}"));
+            let request = request_with_authorization("Bearer secret-token-value");
 
             // When
-            let result = decode_basic_credentials(&request);
+            let result = extract_bearer_token(&request);
 
             // Then
             assert!(result.is_ok());
             assert_eq!(
-                (
-                    "alice".to_owned(),
-                    "correct horse battery staple".to_owned()
-                ),
-                result.expect("credentials should decode")
-            );
-        }
-
-        #[test]
-        fn anxiety_password_contains_colon() {
-            // Given
-            let encoded = BASE64.encode("alice:part:part");
-            let request = request_with_authorization(&format!("Basic {encoded}"));
-
-            // When
-            let result = decode_basic_credentials(&request);
-
-            // Then
-            assert!(result.is_ok());
-            assert_eq!(
-                ("alice".to_owned(), "part:part".to_owned()),
-                result.expect("credentials should split at the first colon")
+                "secret-token-value",
+                result.expect("bearer token should extract")
             );
         }
 
@@ -192,7 +139,7 @@ mod tests {
             let request = Request::new(Body::empty());
 
             // When
-            let result = decode_basic_credentials(&request);
+            let result = extract_bearer_token(&request);
 
             // Then
             assert!(result.is_err());
@@ -211,7 +158,7 @@ mod tests {
                 .expect("request should be valid");
 
             // When
-            let result = decode_basic_credentials(&request);
+            let result = extract_bearer_token(&request);
 
             // Then
             assert!(result.is_err());
@@ -224,74 +171,36 @@ mod tests {
         }
 
         #[test]
-        fn path_err_authentication_scheme_is_not_basic() {
+        fn path_err_authentication_scheme_is_not_bearer() {
             // Given
-            let request = request_with_authorization("Bearer token");
+            let request = request_with_authorization("Basic dXNlcjpwYXNz");
 
             // When
-            let result = decode_basic_credentials(&request);
+            let result = extract_bearer_token(&request);
 
             // Then
             assert!(result.is_err());
-            match result.expect_err("non-Basic scheme should fail") {
+            match result.expect_err("non-Bearer scheme should fail") {
                 ApiError::BadRequest { message } => {
-                    assert_eq!("authorization must use Basic authentication", message);
+                    assert_eq!("authorization must use Bearer authentication", message);
                 }
                 error => panic!("expected BadRequest, got {error:?}"),
             }
         }
 
         #[test]
-        fn path_err_credentials_are_not_base64() {
+        fn path_err_bearer_token_is_empty() {
             // Given
-            let request = request_with_authorization("Basic !!!");
+            let request = request_with_authorization("Bearer ");
 
             // When
-            let result = decode_basic_credentials(&request);
+            let result = extract_bearer_token(&request);
 
             // Then
             assert!(result.is_err());
-            match result.expect_err("invalid base64 should fail") {
+            match result.expect_err("empty bearer token should fail") {
                 ApiError::BadRequest { message } => {
-                    assert_eq!("invalid base64 credentials", message);
-                }
-                error => panic!("expected BadRequest, got {error:?}"),
-            }
-        }
-
-        #[test]
-        fn path_err_credentials_are_not_utf8() {
-            // Given
-            let encoded = BASE64.encode([0xff]);
-            let request = request_with_authorization(&format!("Basic {encoded}"));
-
-            // When
-            let result = decode_basic_credentials(&request);
-
-            // Then
-            assert!(result.is_err());
-            match result.expect_err("non-UTF-8 credentials should fail") {
-                ApiError::BadRequest { message } => {
-                    assert_eq!("credentials are not valid UTF-8", message);
-                }
-                error => panic!("expected BadRequest, got {error:?}"),
-            }
-        }
-
-        #[test]
-        fn path_err_credentials_have_no_separator() {
-            // Given
-            let encoded = BASE64.encode("alice");
-            let request = request_with_authorization(&format!("Basic {encoded}"));
-
-            // When
-            let result = decode_basic_credentials(&request);
-
-            // Then
-            assert!(result.is_err());
-            match result.expect_err("credentials without a colon should fail") {
-                ApiError::BadRequest { message } => {
-                    assert_eq!("credentials must contain a username and password", message);
+                    assert_eq!("bearer token must not be empty", message);
                 }
                 error => panic!("expected BadRequest, got {error:?}"),
             }
@@ -322,7 +231,7 @@ mod tests {
         fn user_with_permissions(permissions: Permissions) -> User {
             User {
                 username: "test".into(),
-                password_hash: "hash".into(),
+                token_hash: "hash".into(),
                 permissions,
             }
         }
@@ -411,63 +320,38 @@ mod tests {
         }
     }
 
-    mod verify_password {
-        use argon2::{Argon2, PasswordHasher, password_hash::phc::SaltString};
-
-        use crate::auth::verify_password;
-
-        fn hash_password(password: &str) -> String {
-            let salt = SaltString::from_b64("dGVzdHNhbHQ").expect("test salt should be valid");
-            Argon2::default()
-                .hash_password_with_salt(password.as_bytes(), salt.as_bytes())
-                .expect("password should hash")
-                .to_string()
-        }
+    mod hash_token {
+        use crate::auth::hash_token;
 
         #[test]
-        fn path_ok_password_matches_hash() {
+        fn path_ok_hashes_known_token() {
             // Given
-            let password = "test";
-            let encoded_hash = hash_password(password);
+            let token = "test";
 
             // When
-            let result = verify_password(password, &encoded_hash);
+            let result = hash_token(token);
 
             // Then
-            assert!(result.is_ok());
-            assert_eq!((), result.expect("matching password should verify"));
-        }
-
-        #[test]
-        fn path_err_password_does_not_match_hash() {
-            // Given
-            let encoded_hash = hash_password("test");
-
-            // When
-            let result = verify_password("wrong", &encoded_hash);
-
-            // Then
-            assert!(result.is_err());
             assert_eq!(
-                "invalid password",
-                result.expect_err("incorrect password should fail")
+                "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                result
             );
         }
 
         #[test]
-        fn path_err_hash_is_malformed() {
+        fn anxiety_different_tokens_produce_different_hashes() {
             // Given
-            let encoded_hash = "not-a-password-hash";
+            let first = "token-one";
+            let second = "token-two";
 
             // When
-            let result = verify_password("test", encoded_hash);
+            let first_hash = hash_token(first);
+            let second_hash = hash_token(second);
 
             // Then
-            assert!(result.is_err());
-            assert_eq!(
-                "password hash string missing field",
-                result.expect_err("malformed hash should fail")
-            );
+            assert_ne!(first_hash, second_hash);
+            assert_eq!(64, first_hash.len());
+            assert_eq!(64, second_hash.len());
         }
     }
 }
